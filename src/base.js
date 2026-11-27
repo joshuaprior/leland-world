@@ -124,7 +124,7 @@
     const build = () => {
       const items = [{ label: 'Repair all gear', desc: '1 scrap fixes 10% condition', act: () => { LW.weapons.repairAll(); } }];
       if (!B.has('rusty')) items.push({ label: 'Weapon upgrades', desc: 'Rescue a mechanic to unlock (he\'s somewhere in Whispering Woods)', disabled: true, act: () => {} });
-      else items.push({ label: 'Weapon upgrades', desc: 'Talk to Rusty, right next to the workbench', act: () => { M().close(); B.rustyMenu(); return 'keep'; } });
+      else items.push({ label: 'Weapon upgrades', desc: 'Talk to Rusty, right next to the workbench', act: () => { B.rustyMenu(); return 'keep'; } });
       items.push({ header: 'Build base upgrades' });
       for (const u of B.UPGRADES) {
         const done = B.built[u.id];
@@ -239,7 +239,7 @@
         t.cd = 0.4;
         const to = new V(best.pos.x, best.pos.y + 1.2 * best.s, best.pos.z);
         LW.fx.bolt(new V(t.x, 2.5, t.z), to, 0xffe080, 0.05, 0.05);
-        LW.zombies.damage(best, 18, null, { src: 'gun', quiet: false });
+        LW.zombies.damage(best, 18, null, { src: 'turret', quiet: false });
         LW.audio.play('turret');
       }
     }

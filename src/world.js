@@ -153,15 +153,20 @@
   };
 
   // Floating text sign that always faces the camera.
+  // The canvas is sized to the text, so long names are never cut off. Text height stays scale/4 in the world.
   W.label = (text, x, y, z, color = '#ffd54a', scale = 5) => {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-    const g = c.getContext('2d');
-    g.font = 'bold 72px Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(text, 256, 64);
-    g.fillStyle = color; g.fillText(text, 256, 64);
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    const font = 'bold 72px Segoe UI, sans-serif';
+    g.font = font;
+    const w = Math.max(512, Math.ceil(g.measureText(text).width) + 40);
+    c.width = w; c.height = 128;
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(text, w / 2, 64);
+    g.fillStyle = color; g.fillText(text, w / 2, 64);
     const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter; // canvas widths aren't powers of two
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false }));
-    s.scale.set(scale, scale / 4, 1);
+    s.scale.set(scale * (w / 512), scale / 4, 1);
     s.position.set(x, y, z);
     LW.scene.add(s);
     return s;
@@ -480,9 +485,47 @@
     }
   };
 
+  // ---------- borders you can't cross: a line of rocks and fallen logs ----------
+  const logGeo = new THREE.CylinderGeometry(0.42, 0.5, 1, 7);
+  // from (x1,z1) to (x2,z2); gaps = [[a, b], ...] along the line's main axis are left open (gates, roads)
+  W.borderLine = (x1, z1, x2, z2, gaps = []) => {
+    const len = Math.hypot(x2 - x1, z2 - z1), dx = (x2 - x1) / len, dz = (z2 - z1) / len;
+    const alongX = Math.abs(dx) > Math.abs(dz), yaw = Math.atan2(-dz, dx);
+    const rockMats = [W.mat(0x6a6a6a), W.mat(0x5a5850), W.mat(0x7a756a)], bark = W.mat(0x5a3d26), moss = W.mat(0x4a5a2a);
+    let s = 1.5, i = 0;
+    while (s < len - 1) {
+      const x = x1 + dx * s, z = z1 + dz * s, a = alongX ? x : z;
+      const step = 3 + Math.random() * 1.5;
+      if (gaps.some(([g1, g2]) => a > g1 - 2 && a < g2 + 2) || W.waterAt(x, z)) { s += step; continue; }
+      const j = (Math.random() - 0.5) * 1.4; // wobble off the line
+      const px = x - dz * j, pz = z + dx * j;
+      if (i++ % 3 === 2) { // a fallen log, roughly along the line, with a rock at one end
+        const L = 4 + Math.random() * 2.5;
+        W.addStatic(logGeo, Math.random() < 0.3 ? moss : bark, px, 0.45, pz, 1.2, L, 1.2, yaw + (Math.random() - 0.5) * 0.5, 0, Math.PI / 2);
+        W.addStatic(rockGeo, rockMats[i % 3], px + dx * L * 0.5, 0.5, pz + dz * L * 0.5, 1, 0.8, 0.9, Math.random() * 6);
+        s += L * 0.7 + step * 0.5;
+      } else { // a pile of rocks
+        const r = 0.9 + Math.random() * 0.8;
+        W.addStatic(rockGeo, rockMats[i % 3], px, r * 0.55, pz, r * 1.2, r, r * 1.1, Math.random() * 6);
+        W.addStatic(rockGeo, rockMats[(i + 1) % 3], px + dx * r * 1.3, r * 0.35, pz + dz * r * 1.3, r * 0.8, r * 0.65, r * 0.7, Math.random() * 6);
+        s += step;
+      }
+    }
+  };
+  // every edge that blocks you without a wall, fence, river or tree line
+  W.borders = () => {
+    W.borderLine(-94, -58.2, 94, -58.2, [[-5.5, 5.5]]); // Hometown / Whispering Woods (road gap)
+    W.borderLine(-94.5, -57, -94.5, 57);                 // Hometown west edge
+    W.borderLine(-94, 57.5, 94, 57.5);                   // Hometown south edge
+    W.borderLine(94, 39, 94, 57);                        // Hometown east, past the fort fence
+    W.borderLine(300.5, -210, 300.5, 57);                // Rust City + Fort Granite east edge
+    W.borderLine(106, -210.5, 300, -210.5);              // Rust City north edge
+  };
+
   // ---------- build & update ----------
   W.build = () => {
     for (const key of Object.keys(LW.areas)) LW.areas[key].build(W);
+    W.borders();
     W.finalize();
   };
 

@@ -82,13 +82,18 @@
     set('durbar', 'width', `${g.dur}%`);
     set('durbar', 'background', g.dur > 50 ? '#4cd964' : g.dur > 25 ? '#ffcc00' : '#ff3b30');
     set('durtxt', 'text', g.dur <= 0 ? 'BROKEN: repair at the workbench!' : g.dur < 25 ? `Condition ${Math.ceil(g.dur)}%, may jam!` : `Condition ${Math.ceil(g.dur)}%`);
-    const gr = WP.gUnlocked.frag ? `${WP.gType} grenades ${WP.grenades[WP.gType]}` : 'no grenades';
-    set('inv', 'text', `${gr} · med kits ${P.medkits} · scrap ${P.scrap} · parts ${P.parts}`);
+    // icons only: 💣 grenades (with the type's icon), 🩹 med kits, 🔩 scrap, ⚙️ parts
+    const gIcon = { frag: '', fire: '🔥', ice: '❄️' }[WP.gType] || '';
+    const gr = WP.gUnlocked.frag ? `<span class="it">💣${gIcon} ${WP.grenades[WP.gType]}</span>` : '';
+    set('inv', 'html', `${gr}<span class="it">🩹 ${P.medkits}</span><span class="it">🔩 ${P.scrap}</span><span class="it">⚙️ ${P.parts}</span>`);
 
     // quest + bounty + clock
     set('qtitle', 'text', Q.title());
     set('qobj', 'text', Q.objective());
-    set('qbounty', 'text', LW.bounties.active ? LW.bounties.text() : '');
+    const BT = LW.bounties, b = BT.active;
+    set('qbtext', 'text', b ? '🎯 ' + BT.text() : '🎯 No bounty. Pick one at the quest board!');
+    set('qbfill', 'width', b ? Math.round((100 * b.n) / b.need) + '%' : '0%');
+    const qb = document.getElementById('qbounty'); if (qb.classList.contains('none') !== !b) qb.classList.toggle('none', !b);
     const D = LW.daynight;
     set('clock', 'text', `Day ${D.day} · ${D.label()}${LW.base.buff('speed') ? ' · speed meal' : ''}${LW.base.buff('power') ? ' · power meal' : ''}${LW.base.buff('iron') ? ' · iron meal' : ''}`);
 

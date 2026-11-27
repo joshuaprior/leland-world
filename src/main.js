@@ -44,8 +44,17 @@
   const lock = () => {
     LW.audio.init();
     if (LW.usingPad) return;
-    try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
+    try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(lockFailed); } catch (e) { /* ignore */ }
   };
+  // Browsers won't grab the mouse from an Esc press (or right after leaving with Esc).
+  // The game keeps going and the first click grabs the mouse (see the mousedown handler).
+  // The game stays frozen (state 'wait') until the click, so zombies can't attack meanwhile.
+  const lockFailed = () => {
+    if (state === 'play' && !LW.usingPad && !document.pointerLockElement && !LW.menu.isOpen && !LW.endingOpen && !LW.map.bigOpen) waitClick();
+  };
+  const waitClick = () => { state = 'wait'; $('clickhint').style.display = 'flex'; };
+  $('clickhint').onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); LW.usingPad = false; lock(); };
+  document.addEventListener('pointerlockerror', lockFailed);
   LW.relock = () => { if (state === 'play' && !LW.usingPad) lock(); };
 
   // ---------- start screen: Continue / New Game ----------
@@ -73,7 +82,7 @@
   $('unlock-pw').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') tryUnlock(); };
   const enterPlay = () => {
     state = 'play';
-    $('start').style.display = 'none'; $('pause').style.display = 'none'; $('dead').style.display = 'none';
+    $('start').style.display = 'none'; $('pause').style.display = 'none'; $('dead').style.display = 'none'; $('clickhint').style.display = 'none';
     if (LW.player.dead) LW.player.reset();
     if (!welcomed) {
       welcomed = true;
@@ -108,7 +117,13 @@
   };
   const resume = () => { $('pause').style.display = 'none'; state = 'play'; lock(); };
   const pauseSkills = () => { $('pause').style.display = 'none'; state = 'play'; LW.prog.openSkills(); };
-  const pauseMap = () => { $('pause').style.display = 'none'; state = 'play'; LW.map.toggleBig(true); lock(); };
+  const pauseMap = () => { $('pause').style.display = 'none'; state = 'play'; LW.map.fromPause = true; LW.map.toggleBig(true); lock(); };
+  // Closing the big map: back to the pause menu if it was opened from there, otherwise back to the game.
+  const closeMap = () => {
+    LW.map.toggleBig(false);
+    if (LW.map.fromPause) { LW.map.fromPause = false; pause(); return; }
+    if (!LW.usingPad && !document.pointerLockElement) { state = 'play'; lock(); }
+  };
   $('btn-resume').onclick = (e) => { e.stopPropagation(); resume(); };
   $('btn-skills').onclick = (e) => { e.stopPropagation(); pauseSkills(); };
   $('btn-map').onclick = (e) => { e.stopPropagation(); pauseMap(); };
@@ -130,7 +145,6 @@
         return 'close';
       } },
     ];
-    if (LW.namesUnlocked) items.push({ label: 'Lock home names', desc: 'Go back to the online names on this computer', act: () => { LW.save.save(true); LW.lockNames(); location.reload(); return 'close'; } });
     LW.menu.open({ title: 'Save code', items });
   };
   $('btn-savecode').onclick = (e) => { e.stopPropagation(); saveCodeMenu(); };
@@ -146,12 +160,13 @@
     } else {
       LW.weapons.firing = false; LW.weapons.drawing = false; LW.weapons.draw = 0; LW.weapons.zoom = false;
       if (LW.menuUnlock) { LW.menuUnlock = false; return; } // a menu or the ending took the mouse
+      if (LW.map.bigOpen && state === 'play' && !LW.player.dead) { closeMap(); return; } // Esc on the big map
       if (LW.player.dead) state = 'dead';
       else if (state === 'play' && !LW.usingPad) { state = 'pause'; $('pause').style.display = 'flex'; }
     }
   });
 
-  const overlayOpen = () => LW.menu.isOpen || LW.endingOpen;
+  const overlayOpen = () => LW.menu.isOpen || LW.endingOpen || LW.map.bigOpen;
 
   // ---------- mouse ----------
   document.addEventListener('mousemove', (e) => {
@@ -161,6 +176,7 @@
     P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - e.movementY * sens));
   });
   document.addEventListener('mousedown', (e) => {
+    if (state === 'wait') { LW.usingPad = false; lock(); return; }
     if (state !== 'play' || LW.player.dead || overlayOpen()) return;
     LW.usingPad = false;
     if (!document.pointerLockElement) { lock(); return; }
@@ -176,6 +192,9 @@
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Tab') e.preventDefault();
     if (LW.menu.isOpen) { LW.menu.key(e.code); return; }
+    if (state === 'pause' && e.code === 'Escape') { $('pause').style.display = 'none'; if (LW.usingPad) { state = 'play'; } else waitClick(); return; }
+    // the big map pauses the game; only keys that close it do anything
+    if (LW.map.bigOpen && state === 'play') { if (['KeyM', 'Escape', 'Tab', 'KeyQ', 'KeyE'].includes(e.code)) closeMap(); return; }
     if (state !== 'play' || LW.player.dead || e.repeat || LW.endingOpen) return;
     LW.usingPad = false;
     const WP = LW.weapons;
@@ -218,6 +237,8 @@
   function padHandlers() {
     if (LW.menu.isOpen) return { nav: true };
     if (LW.endingOpen) return { menu: () => LW.travel.closeEnding() };
+    if (LW.map.bigOpen && state === 'play') { const shut = closeMap; return { menu: shut, circle: shut, share: shut }; }
+    if (state === 'wait') return { menu: () => { LW.usingPad = true; enterPlay(); } };
     if (state === 'pause') return { menu: resume, alt: pauseSkills, sq: pauseMap, circle: () => { LW.audio.init(); LW.music.toggle(); } };
     if (state === 'start' || LW.player.dead) {
       return {
@@ -237,7 +258,7 @@
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.05);
     LW.pad.poll(dt, padHandlers());
-    if ((state === 'play' || state === 'dead') && !LW.menu.isOpen && !LW.endingOpen) {
+    if ((state === 'play' || state === 'dead') && !LW.menu.isOpen && !LW.endingOpen && !LW.map.bigOpen) {
       t += dt;
       LW.player.update(dt);
       LW.weapons.update(dt);

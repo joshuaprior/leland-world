@@ -57,6 +57,7 @@
       if (pressed(B.TRIANGLE) && h.alt) h.alt();
       if (pressed(B.SQUARE) && h.sq) h.sq();
       if (pressed(B.CIRCLE) && h.circle) h.circle();
+      if (pressed(B.SHARE) && h.share) h.share();
       GP.moveX = GP.moveY = 0; GP.jump = false;
     } else if (h.play) {
       const P = LW.player, WP = LW.weapons;

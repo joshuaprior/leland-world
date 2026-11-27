@@ -7,7 +7,7 @@ A first-person zombie-apocalypse shooter built by Joshua and his nephew Leland (
 - All player-visible names come from `LW.N` in `src/names.js`. Use `LW.N.Fruit`, `LW.N.King`, `LW.N.Ship` and so on in text, and `data-n="Key"` on static HTML. Never hard-code those names elsewhere.
 - Home names are AES-GCM encrypted (PBKDF2-SHA256) in `src/names.home.enc.js`. Their source, `names.home.json`, is at the repo root, **gitignored** and on this computer only. It also holds `oldKeys` (for converting old saves) and `guardTerms`/`guardWords` (for the guard).
 - To change the names or the password, edit `names.home.json`, then run `node tools/encrypt-names.mjs [password]`. Joshua knows the password.
-- The start screen's Unlock decrypts the names and stores them in localStorage (`lelandworld.homeNames`), then reloads. Pause → Save code → Lock home names forgets them.
+- The start screen's Unlock decrypts the names and stores them in localStorage (`lelandworld.homeNames`), then reloads. To re-lock (testing only), run `LW.lockNames()` in the console and reload.
 - Internal keys are neutral: fruits `stretch blaze frost spark dune lava shadow`, boss `goldbones`, boat/gate/quest `lamb`, skill `focus`.
 - **The names guard:** `node tools/check-names.mjs` scans every file git would commit. A pre-commit hook in `.git/hooks/pre-commit` runs it with `--staged`. Never bypass it.
 
@@ -43,7 +43,7 @@ A first-person zombie-apocalypse shooter built by Joshua and his nephew Leland (
 | `quests.js` | The engine for those quests. The first 4 quests come from the board (`board: true`); the rest auto-start in a chain. Includes the marker beam and quest log. |
 | `base.js` | Survivors (spawn NPC, rescue, shops via `LW.menu`), workbench and base upgrades, turrets, garden, bunks, 23 supply crates, meal buffs, plus `LW.bounties`. |
 | `progression.js` | XP, levels 1-30, skill tree (8 skills × 3 ranks), multipliers (`dmgMult(src)`, `reloadMul`, `speedMul`, `fruitCdMul`, `maxHp`). |
-| `menu.js` | Generic list menu (mouse, keyboard, controller); `M.pay(scrap, parts)`. |
+| `menu.js` | Generic list menu (mouse, keyboard, controller); `M.pay(scrap, parts)`. Opening a menu while one is open makes a **sub-menu** (`M.stack`): Esc/○ goes back. Never `close()` then `open()` (that grabs the mouse and hides the cursor). `M.money()` adds 🔩/⚙️ icons to any "N scrap"/"N parts" text. |
 | `daynight.js`, `music.js`, `travel.js`, `map.js` | 12-minute day cycle and flashlight; procedural music; sailing and ending; minimap and big map. |
 | `save.js` | localStorage key `lelandworld.save.v3`. Older `v2`/`v1` saves use old internal keys and are converted only once home names are unlocked (via `oldKeys`); until then the start screen asks to unlock. Each module has `serialize()`/`restore()`. `quests.restore` replays the `after` effects of finished steps (gates, rescues). Save codes: `exportCode`/`importCode`. |
 | `main.js` | Scene, input, state machine (start/play/pause/dead), start-screen Unlock, pause-menu Save code, game loop, and `LW.cheat()` (unlocks everything). |
@@ -57,6 +57,15 @@ A first-person zombie-apocalypse shooter built by Joshua and his nephew Leland (
 - Step quest text may be a string or a function: always go through `stepText()`.
 - Shell heredocs and `node -e` with template literals break on backticks and `${}`. For patches with JS template strings, write a `.cjs` file with Write and run that.
 - `W.resolve` clamps to `W.B`: a test teleport while `W.B` is the island bounds gets clamped. Call `LW.travel.go('main')` first.
+- Browsers won't grab the mouse (pointer lock) from an **Esc** press or right after leaving with Esc. `lockFailed` switches to state `'wait'` (the game is frozen) and shows the `#clickhint` overlay; a click (or ✕ on the controller) resumes.
+- The big map (`LW.map.bigOpen`) pauses the game like a menu; only M/Esc/Tab/Q/E or ○/✕/Share close it, through `closeMap()`. Opened from the pause menu (`LW.map.fromPause`), it goes back to the pause menu; opened with M, it goes back to the game. With the mouse grabbed, Esc arrives as a `pointerlockchange`, not a keydown.
+- Floating signs (`W.label`) size their canvas to the text; the sign's world width grows with long text.
+- Zone edges without a wall, fence, river or tree line get rocks and fallen logs from `W.borders()` (list in `world.js`). Add new open edges there.
+- Turret damage uses `src: 'turret'`: it gets no player skill bonus, and turret kills give no XP and don't count for quests or bounties.
+- Everything inside `#hud` inherits `pointer-events: none`. Any clickable overlay inside it needs `pointer-events: auto` (the click screen bug). Tests must use trusted clicks (`Input.dispatchMouseEvent`) or `elementFromPoint` to catch this; `el.dispatchEvent` skips hit-testing.
+- Spitters only spit with a clear line of sight (`canSee` via `W.rayHit`), and acid projectiles stop at walls.
+- Line endings: `.gitattributes` forces LF. Patch scripts that match multi-line text fail on CRLF files; avoid `git stash` round-trips. Write patch scripts with the Write tool (shell heredocs mangle `\\n`).
+- In headless test scripts, regexes inside the JS string sent to the page lose their backslashes (`/5/20/` breaks). Use `.includes()`.
 - Headless tests: wait until `LW.save` and `LW.pad` exist before driving the page, and hold fake buttons for at least ~300 ms. Shorter waits make tests flaky.
 
 ## Testing (tools/)
@@ -64,6 +73,7 @@ These run headless Edge over the DevTools protocol with SwiftShader. No packages
 - `node tools/test-playthrough.mjs index.html <outDir> [shots]` plays all 24 quests, menus, weapons and fruits, day/night and save/load, then takes screenshots. With `shots` it only takes screenshots.
 - `node tools/test-controller.mjs index.html` runs a fake DualSense through start, move, shoot, reload, quest, menus and pause.
 - `node tools/test-names.mjs <index.html | https URL> <password>` checks online names, wrong/right password, remembering, old-save conversion, save codes and lock. It prints only PASS/FAIL, never the names.
+- `node tools/test-fixes.mjs index.html` checks play-test fixes: sub-menus and Esc back, cursor kept, Esc closes pause, the save-code menu, map pause, money icons and the bounty HUD.
 - `node tools/check-names.mjs [--staged]` is the names guard.
 - `node tools/eval.mjs index.html "<js expression>"` evaluates JS in a loaded game page.
 - `node tools/screenshot.mjs <page.html> <out.png>`.

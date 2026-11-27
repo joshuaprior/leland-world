@@ -1,11 +1,17 @@
 // A simple list menu for shops, upgrades, skills and the pause screen.
 // Mouse: click. Keyboard: W/S or arrows + E/Enter, Esc/Q to close. Controller: D-pad/stick + ✕, ○ to close.
 (() => {
-  const M = LW.menu = { isOpen: false, sel: 0, items: [], cfg: null };
+  const M = LW.menu = { isOpen: false, sel: 0, items: [], cfg: null, stack: [] };
+  // money with icons, so prices are easy to read: "🔩 25 scrap + ⚙️ 2 parts"
+  const ICON_SCRAP = '🔩', ICON_PARTS = '⚙️';
+  M.money = (t) => String(t).replace(/(\d+)\s+scrap\b/gi, ICON_SCRAP + ' $1 scrap').replace(/(\d+)\s+(parts?)\b/gi, ICON_PARTS + ' $1 $2');
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+  // Opening a menu while another is open makes it a sub-menu: closing it (Esc, ○) goes back.
   M.open = (cfg) => {
+    if (M.isOpen && M.cfg) M.stack.push({ cfg: M.cfg, sel: M.sel });
+    else M.stack = [];
     M.cfg = cfg; M.isOpen = true;
     M.sel = cfg.items.findIndex((i) => !i.header && !i.disabled);
     if (M.sel < 0) M.sel = Math.max(0, cfg.items.findIndex((i) => !i.header));
@@ -17,8 +23,14 @@
   M.refresh = () => { if (M.isOpen && M.cfg.rebuild) { M.cfg.items = M.cfg.rebuild(); } M.render(); };
   M.close = () => {
     if (!M.isOpen) return;
-    M.isOpen = false; $('menu').style.display = 'none';
     if (M.cfg && M.cfg.onClose) M.cfg.onClose();
+    if (M.stack.length) { // back to the parent menu
+      const prev = M.stack.pop();
+      M.cfg = prev.cfg; M.sel = prev.sel;
+      M.refresh();
+      return;
+    }
+    M.isOpen = false; $('menu').style.display = 'none';
     if (LW.relock) LW.relock();
   };
   M.render = () => {
@@ -26,12 +38,12 @@
     const P = LW.player;
     let html = `<h2>${esc(c.title)}</h2>`;
     if (c.subtitle) html += `<p class="msub">${esc(typeof c.subtitle === 'function' ? c.subtitle() : c.subtitle)}</p>`;
-    html += `<p class="mwallet">Scrap ${P.scrap} · Parts ${P.parts}${LW.prog.points ? ' · Skill points ' + LW.prog.points : ''}</p><ul>`;
+    html += `<p class="mwallet">${ICON_SCRAP} Scrap ${P.scrap} · ${ICON_PARTS} Parts ${P.parts}${LW.prog.points ? ' · Skill points ' + LW.prog.points : ''}</p><ul>`;
     c.items.forEach((it, i) => {
       if (it.header) { html += `<li class="mhead">${esc(it.header)}</li>`; return; }
-      html += `<li data-i="${i}" class="${i === M.sel ? 'sel' : ''} ${it.disabled ? 'off' : ''}"><b>${esc(it.label)}</b>${it.desc ? `<span>${esc(it.desc)}</span>` : ''}</li>`;
+      html += `<li data-i="${i}" class="${i === M.sel ? 'sel' : ''} ${it.disabled ? 'off' : ''}"><b>${esc(M.money(it.label))}</b>${it.desc ? `<span>${esc(M.money(it.desc))}</span>` : ''}</li>`;
     });
-    html += `</ul><p class="mhelp">${LW.usingPad ? '✕ choose · ○ close' : 'Click or E to choose · Esc / Q to close'}</p>`;
+    html += `</ul><p class="mhelp">${LW.usingPad ? (M.stack.length ? '✕ choose · ○ back' : '✕ choose · ○ close') : (M.stack.length ? 'Click or E to choose · Esc / Q to go back' : 'Click or E to choose · Esc / Q to close')}</p>`;
     $('menu').querySelector('.panel').innerHTML = html;
     $('menu').querySelectorAll('li[data-i]').forEach((li) => {
       li.onclick = (e) => { e.stopPropagation(); M.sel = +li.dataset.i; M.choose(); };

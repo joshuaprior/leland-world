@@ -154,7 +154,7 @@
     if (!z.alive) return;
     z.alive = false; z.hp = 0;
     LW.player.kills++;
-    LW.prog.addXP(Math.round(z.T.xp * (LW.daynight && LW.daynight.isNight() ? 1.5 : 1)));
+    if (src !== 'turret') LW.prog.addXP(Math.round(z.T.xp * (LW.daynight && LW.daynight.isNight() ? 1.5 : 1))); // turrets don't earn you XP
     if (src === 'fruit') LW.fruits.addMastery(z.boss ? 10 : 1);
     if (z.frozen > 0 && !z.boss) {
       LW.fx.burst(tmp.set(z.pos.x, z.pos.y + 1.2 * z.s, z.pos.z), 0xbfefff, 20, 6, 0.8, 0.2);
@@ -175,8 +175,10 @@
       else if (r < 0.71) FX.addPickup('medkit_heal', z.pos.x, z.pos.z);
     }
     if (z === Z.boss) Z.boss = null;
-    LW.quests.onKill(z);
-    if (LW.bounties) LW.bounties.onKill(z);
+    if (src !== 'turret') { // turret kills don't count for quests or bounties
+      LW.quests.onKill(z);
+      if (LW.bounties) LW.bounties.onKill(z);
+    }
   };
 
   Z.boomerBlast = (z) => {
@@ -219,6 +221,15 @@
   Z.within = (p, r) => Z.list.filter((z) => z.alive && !z.sleeping && Math.hypot(z.pos.x - p.x, z.pos.z - p.z) < r + z.radius);
 
   // ---------- spitter acid and the king's slashes ----------
+  const losO = new V(), losD = new V();
+  function canSee(z) { // a wall between the zombie's mouth and the player's chest blocks the shot
+    const P = LW.player.pos;
+    losO.set(z.pos.x, z.pos.y + 1.6 * z.s, z.pos.z);
+    losD.set(P.x - losO.x, P.y + 1.2 - losO.y, P.z - losO.z);
+    const len = losD.length(); if (len < 0.01) return true;
+    losD.multiplyScalar(1 / len);
+    return LW.world.rayHit(losO, losD, len) >= len - 0.3;
+  }
   function spit(z) {
     const P = LW.player.pos;
     const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), LW.fx.basic(0x9fff40));
@@ -244,10 +255,18 @@
         continue;
       }
       p.vel.y -= 14 * dt;
-      p.pos.addScaledVector(p.vel, dt);
-      const hitP = Math.hypot(P.pos.x - p.pos.x, P.pos.z - p.pos.z) < 0.8 && p.pos.y - P.pos.y < 2 && p.pos.y > P.pos.y;
+      // stop at walls: check the path this frame travels
+      const stepLen = p.vel.length() * dt;
+      let wall = false;
+      if (stepLen > 1e-4) {
+        losD.copy(p.vel).multiplyScalar(1 / p.vel.length());
+        const t = LW.world.rayHit(p.pos, losD, stepLen);
+        if (t < stepLen - 1e-4) { p.pos.addScaledVector(losD, Math.max(0, t - 0.05)); wall = true; }
+      }
+      if (!wall) p.pos.addScaledVector(p.vel, dt);
+      const hitP = !wall && Math.hypot(P.pos.x - p.pos.x, P.pos.z - p.pos.z) < 0.8 && p.pos.y - P.pos.y < 2 && p.pos.y > P.pos.y;
       const g = LW.world.groundAt(p.pos.x, p.pos.z, p.pos.y);
-      if (hitP || p.pos.y <= g || p.life <= 0) {
+      if (wall || hitP || p.pos.y <= g || p.life <= 0) {
         if (hitP) P.hurt(12);
         LW.fx.burst(p.pos, 0x9fff40, 8, 3, 0.5, 0.12);
         const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.5, 12), new THREE.MeshBasicMaterial({ color: 0x7fd030, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -402,7 +421,9 @@
           if (dist < 9) { mx = -mx; mz = -mz; sp *= 0.7; }
           else if (dist < 20) sp = 0;
           z.abil.spit = (z.abil.spit === undefined ? 1.5 : z.abil.spit) - dt;
-          if (dist < 22 && z.abil.spit <= 0) { z.abil.spit = 2.6; z.lunge = 1; spit(z); }
+          if (dist < 22 && z.abil.spit <= 0) {
+            if (canSee(z)) { z.abil.spit = 2.6; z.lunge = 1; spit(z); } else z.abil.spit = 0.4; // no spitting through walls
+          }
         }
       } else {
         z.wanderT -= dt;

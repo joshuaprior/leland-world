@@ -29,8 +29,12 @@
   #quest { left: 16px; top: 16px; max-width: 420px; }
   #qtitle { font-weight: 700; color: #ffd54a; font-size: 18px; }
   #qobj { font-size: 15px; margin-top: 2px; }
-  #qbounty { font-size: 13px; color: #6ab0ff; margin-top: 4px; }
-  #qbounty:empty { display: none; }
+  #qbounty { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.15); }
+  #qbtext { font-size: 15px; font-weight: 600; color: #ffcf4a; }
+  #qbounty.none #qbtext { font-size: 12px; font-weight: 400; color: #9aa; }
+  #qbbar { height: 6px; background: rgba(255,255,255,.15); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #qbbar i { display: block; height: 100%; width: 0; background: #ffcf4a; transition: width .3s; }
+  #qbounty.none #qbbar { display: none; }
   #minimap { position: absolute; right: 16px; top: 16px; width: 180px; height: 180px; border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
   #clock { right: 16px; top: 202px; width: 180px; text-align: center; font-size: 13px; padding: 3px 8px; }
   #fruitp { right: 16px; top: 236px; width: 240px; display: none; }
@@ -47,6 +51,8 @@
     font-size: 30px; font-weight: 800; text-shadow: 0 2px 6px #000, 0 0 2px #000; opacity: 0; transition: opacity .3s; }
   #msg .sub { display: block; font-size: 18px; font-weight: 500; margin-top: 6px; }
   #toast { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 16px; color: #cfe; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; text-align: center; }
+  #clickhint { position: fixed; inset: 0; display: none; pointer-events: auto; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,.35); color: #fff; font-size: 30px; font-weight: 700; text-shadow: 0 2px 6px #000; cursor: pointer; z-index: 40; }
+  #clickhint small { font-size: 15px; font-weight: 400; opacity: .8; margin-top: 6px; }
   #prompt { left: 50%; top: 66%; transform: translateX(-50%); font-size: 18px; display: none; white-space: nowrap; }
   #prompt b { background: #ffd54a; color: #222; padding: 1px 7px; border-radius: 4px; margin-right: 6px; }
   #bl { left: 16px; bottom: 16px; width: 270px; }
@@ -61,7 +67,9 @@
   #wname { font-size: 20px; font-weight: 700; margin-top: 6px; }
   #ammo { font-size: 26px; font-weight: 800; }
   #br .bar { height: 8px; }
-  #durtxt, #inv { font-size: 13px; opacity: .9; }
+  #durtxt { font-size: 13px; opacity: .9; }
+  #inv { font-size: 16px; opacity: .95; letter-spacing: .5px; }
+  #inv .it + .it { margin-left: 16px; }
   #vig { position: absolute; inset: 0; box-shadow: inset 0 0 180px 40px rgba(220,0,0,.85); opacity: 0; transition: opacity .25s; }
   #lvlup { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6); font-size: 56px; font-weight: 900;
     color: #ffd54a; text-shadow: 0 4px 0 #6a4a00, 0 0 30px #ffd54a88; opacity: 0; transition: opacity .3s, transform .3s; white-space: nowrap; text-align: center; }
@@ -115,7 +123,7 @@
   <div id="scope"></div>
   <div id="cross"></div><div id="hit"></div>
   <div id="vig"></div>
-  <div id="quest" class="panel"><div id="qtitle"></div><div id="qobj"></div><div id="qbounty"></div></div>
+  <div id="quest" class="panel"><div id="qtitle"></div><div id="qobj"></div><div id="qbounty" class="none"><div id="qbtext"></div><div id="qbbar"><i id="qbfill"></i></div></div></div>
   <canvas id="minimap" width="180" height="180"></canvas>
   <div id="clock" class="panel"></div>
   <div id="fruitp" class="panel"><div class="label" data-n="Fruit">Power Fruit</div><div id="fname"></div><div id="fmoves"></div></div>
@@ -125,6 +133,7 @@
   <div id="msg"></div>
   <div id="toast"></div>
   <div id="prompt" class="panel"></div>
+<div id="clickhint">🖱️ Click to keep playing<small>(or press ✕ on the controller)</small></div>
   <div id="bl" class="panel"><div id="safe">SAFE ZONE · healing</div><div class="label">Health <span id="hptxt"></span></div>
     <div class="bar"><i id="hpbar"></i></div><div id="lvl"></div><div class="bar xp"><i id="xpbar"></i></div></div>
   <div id="br" class="panel"><div id="slots"></div><div id="wname"></div><div id="ammo"></div>
@@ -133,7 +142,7 @@
 <div id="qlog" class="overlay"><div class="panel"></div></div>
 <div id="menu" class="overlay"><div class="panel"></div></div>
 <div id="bigmap" class="overlay"><div class="panel"><canvas id="bigcanvas" width="900" height="620"></canvas>
-  <div style="font-size:13px;opacity:.75;margin-top:6px">White arrow = you · Yellow circle = your quest · Yellow squares = supply crates (after you rescue Hawk) · M / Share to close</div></div></div>
+  <div style="font-size:13px;opacity:.75;margin-top:6px">White arrow = you · Yellow circle = your quest · Yellow squares = supply crates (after you rescue Hawk) · <b>M</b> / Share to close (Esc also closes, but then you click to get the mouse back)</div></div></div>
 <div id="fade"></div>
 <div id="start" class="screen">
   <h1>LELAND WORLD</h1>
@@ -164,7 +173,7 @@
     <div class="go alt" id="btn-music">MUSIC</div>
     <div class="go alt" id="btn-savecode">SAVE CODE</div>
   </div>
-  <p style="font-size:14px;opacity:.7">Controller: ✕ keep playing · △ skills · □ map · ○ music</p>
+  <p style="font-size:14px;opacity:.7">Esc or click: keep playing · Controller: ✕ keep playing · △ skills · □ map · ○ music</p>
 </div>
 <div id="dead" class="screen"><h2 style="color:#f55">YOU GOT BITTEN!</h2><p id="deadtxt"></p><div class="go">CLICK (or press ✕) TO RESPAWN AT BASE</div></div>
 <div id="ending" class="screen">
@@ -177,32 +186,32 @@
 
 <script>window.LW = {};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="src/names.js?v=1"></script>
-<script src="src/names.home.enc.js?v=1"></script>
-<script src="src/audio.js?v=1"></script>
-<script src="src/music.js?v=1"></script>
-<script src="src/gamepad.js?v=1"></script>
-<script src="src/world.js?v=1"></script>
-<script src="src/areas/hometown.js?v=1"></script>
-<script src="src/areas/woods.js?v=1"></script>
-<script src="src/areas/city.js?v=1"></script>
-<script src="src/areas/fort.js?v=1"></script>
-<script src="src/areas/island.js?v=1"></script>
-<script src="src/fx.js?v=1"></script>
-<script src="src/hud.js?v=1"></script>
-<script src="src/menu.js?v=1"></script>
-<script src="src/player.js?v=1"></script>
-<script src="src/zombies.js?v=1"></script>
-<script src="src/weapons.js?v=1"></script>
-<script src="src/fruits.js?v=1"></script>
-<script src="src/progression.js?v=1"></script>
-<script src="src/base.js?v=1"></script>
-<script src="src/daynight.js?v=1"></script>
-<script src="src/travel.js?v=1"></script>
-<script src="src/quests/story.js?v=1"></script>
-<script src="src/quests.js?v=1"></script>
-<script src="src/save.js?v=1"></script>
-<script src="src/map.js?v=1"></script>
-<script src="src/main.js?v=1"></script>
+<script src="src/names.js?v=2"></script>
+<script src="src/names.home.enc.js?v=2"></script>
+<script src="src/audio.js?v=2"></script>
+<script src="src/music.js?v=2"></script>
+<script src="src/gamepad.js?v=2"></script>
+<script src="src/world.js?v=2"></script>
+<script src="src/areas/hometown.js?v=2"></script>
+<script src="src/areas/woods.js?v=2"></script>
+<script src="src/areas/city.js?v=2"></script>
+<script src="src/areas/fort.js?v=2"></script>
+<script src="src/areas/island.js?v=2"></script>
+<script src="src/fx.js?v=2"></script>
+<script src="src/hud.js?v=2"></script>
+<script src="src/menu.js?v=2"></script>
+<script src="src/player.js?v=2"></script>
+<script src="src/zombies.js?v=2"></script>
+<script src="src/weapons.js?v=2"></script>
+<script src="src/fruits.js?v=2"></script>
+<script src="src/progression.js?v=2"></script>
+<script src="src/base.js?v=2"></script>
+<script src="src/daynight.js?v=2"></script>
+<script src="src/travel.js?v=2"></script>
+<script src="src/quests/story.js?v=2"></script>
+<script src="src/quests.js?v=2"></script>
+<script src="src/save.js?v=2"></script>
+<script src="src/map.js?v=2"></script>
+<script src="src/main.js?v=2"></script>
 </body>
 </html>
