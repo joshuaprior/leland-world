@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leland World</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #fff;
+    font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .panel { position: absolute; background: rgba(0,0,0,.45); padding: 8px 12px; border-radius: 8px; text-shadow: 0 1px 2px #000; }
+  .bar { height: 12px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; margin: 4px 0; }
+  .bar > i { display: block; height: 100%; width: 100%; background: #e33; transition: width .1s; }
+  .label { font-size: 12px; opacity: .8; letter-spacing: 1px; text-transform: uppercase; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; }
+  #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+  #cross::before { left: 9px; top: 0; width: 2px; height: 20px; }
+  #cross::after { top: 9px; left: 0; width: 20px; height: 2px; }
+  #hit { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; transform: rotate(45deg); }
+  #hit::before, #hit::after { content: ''; position: absolute; background: #ff4040; }
+  #hit::before { left: 14px; top: 0; width: 3px; height: 30px; }
+  #hit::after { top: 14px; left: 0; width: 30px; height: 3px; }
+  #scope { position: absolute; inset: 0; display: none;
+    background: radial-gradient(circle at center, transparent 0 32vh, #000 32.3vh); }
+  #scope::before, #scope::after { content: ''; position: absolute; background: #000; }
+  #scope::before { left: 50%; top: 18vh; bottom: 18vh; width: 2px; }
+  #scope::after { top: 50%; left: calc(50% - 32vh); width: 64vh; height: 2px; }
+  #quest { left: 16px; top: 16px; max-width: 420px; }
+  #qtitle { font-weight: 700; color: #ffd54a; font-size: 18px; }
+  #qobj { font-size: 15px; margin-top: 2px; }
+  #qbounty { font-size: 13px; color: #6ab0ff; margin-top: 4px; }
+  #qbounty:empty { display: none; }
+  #minimap { position: absolute; right: 16px; top: 16px; width: 180px; height: 180px; border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  #clock { right: 16px; top: 202px; width: 180px; text-align: center; font-size: 13px; padding: 3px 8px; }
+  #fruitp { right: 16px; top: 236px; width: 240px; display: none; }
+  #fname { font-weight: 700; margin-bottom: 4px; }
+  .fm { position: relative; height: 22px; background: rgba(255,255,255,.12); border-radius: 4px; margin: 3px 0; overflow: hidden; font-size: 13px; }
+  .fm i { position: absolute; left: 0; top: 0; bottom: 0; background: #b8860b; }
+  .fm span { position: relative; padding: 0 6px; line-height: 22px; }
+  .fm.off { opacity: .45; line-height: 22px; padding: 0 6px; }
+  .fmm { font-size: 12px; opacity: .8; }
+  #boss { left: 50%; top: 16px; transform: translateX(-50%); width: 440px; display: none; text-align: center; }
+  #boss .bar { height: 16px; }
+  #boss .bar > i { background: #b03adb; }
+  #msg { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; width: 90%;
+    font-size: 30px; font-weight: 800; text-shadow: 0 2px 6px #000, 0 0 2px #000; opacity: 0; transition: opacity .3s; }
+  #msg .sub { display: block; font-size: 18px; font-weight: 500; margin-top: 6px; }
+  #toast { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 16px; color: #cfe; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; text-align: center; }
+  #prompt { left: 50%; top: 66%; transform: translateX(-50%); font-size: 18px; display: none; white-space: nowrap; }
+  #prompt b { background: #ffd54a; color: #222; padding: 1px 7px; border-radius: 4px; margin-right: 6px; }
+  #bl { left: 16px; bottom: 16px; width: 270px; }
+  #bl .bar { height: 16px; }
+  #safe { color: #7cff6b; font-weight: 700; display: none; margin-bottom: 4px; }
+  #lvl { font-size: 13px; margin-top: 6px; }
+  #bl .bar.xp { height: 6px; }
+  #bl .bar.xp > i { background: #6ab0ff; }
+  #br { right: 16px; bottom: 16px; width: 300px; text-align: right; }
+  #slots span { display: inline-block; margin: 2px 0 0 5px; padding: 1px 6px; border-radius: 4px; font-size: 12px; background: rgba(255,255,255,.1); opacity: .8; }
+  #slots span.on { background: #ffd54a; color: #222; opacity: 1; }
+  #wname { font-size: 20px; font-weight: 700; margin-top: 6px; }
+  #ammo { font-size: 26px; font-weight: 800; }
+  #br .bar { height: 8px; }
+  #durtxt, #inv { font-size: 13px; opacity: .9; }
+  #vig { position: absolute; inset: 0; box-shadow: inset 0 0 180px 40px rgba(220,0,0,.85); opacity: 0; transition: opacity .25s; }
+  #lvlup { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6); font-size: 56px; font-weight: 900;
+    color: #ffd54a; text-shadow: 0 4px 0 #6a4a00, 0 0 30px #ffd54a88; opacity: 0; transition: opacity .3s, transform .3s; white-space: nowrap; text-align: center; }
+  #lvlup small { display: block; font-size: 18px; color: #fff; font-weight: 600; text-shadow: 0 2px 4px #000; }
+  #lvlup.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #savedmark { position: absolute; right: 20px; bottom: 200px; font-size: 13px; color: #9f6; opacity: 0; transition: opacity .4s; }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,10,18,.65); }
+  .overlay .panel { position: static; width: min(560px, 92vw); max-height: 82vh; overflow: auto; padding: 18px 22px; background: rgba(20,22,32,.96); }
+  #qlog { pointer-events: none; }
+  #qlog h2, #menu h2 { margin: 0 0 8px; color: #ffd54a; } #qlog h3 { margin: 16px 0 6px; font-size: 15px; opacity: .8; }
+  #qlog ul, #menu ul { list-style: none; padding: 0; margin: 6px 0; } #qlog li { padding: 3px 0; }
+  #qlog li.ok { color: #7cff6b; } #qlog li.now { color: #fff; font-weight: 700; } #qlog li.later, #qlog .dim { opacity: .55; }
+  .ql-area { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+  .ql-title { font-size: 20px; font-weight: 800; } .ql-xp { color: #6ab0ff; font-size: 14px; }
+  #menu { z-index: 5; }
+  #menu li { padding: 8px 10px; border-radius: 6px; margin: 3px 0; cursor: pointer; background: rgba(255,255,255,.05); }
+  #menu li b { display: block; } #menu li span { font-size: 13px; opacity: .75; }
+  #menu li.sel { background: #ffd54a; color: #222; } #menu li.sel span { opacity: .9; }
+  #menu li.off { opacity: .45; } #menu li.off.sel { background: #776a3a; color: #fff; }
+  #menu li.mhead { background: none; cursor: default; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #9cf; padding: 10px 4px 2px; }
+  .msub { margin: 0 0 6px; opacity: .85; } .mwallet { color: #9f6; font-size: 14px; margin: 0 0 6px; } .mhelp { font-size: 12px; opacity: .6; margin: 8px 0 0; }
+  #bigmap { pointer-events: none; }
+  #bigmap .panel { width: auto; max-height: none; }
+  #bigcanvas { max-width: 90vw; max-height: 76vh; width: auto; height: auto; border-radius: 8px; display: block; margin: 0 auto; }
+  #fade { position: fixed; inset: 0; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 34px; font-weight: 800; opacity: 0; pointer-events: none; transition: opacity .8s; text-align: center; z-index: 6; }
+  #fade small { display: block; font-size: 20px; color: #ffd54a; margin-top: 8px; }
+  #fade.show { opacity: 1; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; background: rgba(8,10,18,.84); text-align: center; cursor: pointer; padding: 16px; z-index: 7; }
+  .screen h1 { font-size: 84px; margin: 0; color: #9f6; letter-spacing: 3px; text-shadow: 0 5px 0 #253, 0 0 30px #9f64; }
+  .screen h2 { font-size: 40px; margin: 0 0 8px; }
+  .screen p { font-size: 18px; opacity: .9; max-width: 680px; }
+  .go { margin-top: 18px; font-size: 26px; font-weight: 800; background: #ffd54a; color: #222; padding: 10px 28px; border-radius: 10px; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.06); } }
+  .keys { display: grid; grid-template-columns: auto auto; gap: 4px 24px; text-align: left; font-size: 14px; margin-top: 14px; opacity: .85; }
+  .keys b { color: #ffd54a; }
+  #pause, #dead, #ending { display: none; }
+  #startbtns, #pausebtns { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .go.alt { background: #3a4060; color: #fff; animation: none; }
+  #saveinfo { color: #9f6; font-size: 15px; margin: 8px 0 0; }
+  #unlock { margin-top: 10px; font-size: 14px; color: #aaa; }
+  #unlock-link { cursor: pointer; text-decoration: underline; }
+  #unlock input { padding: 4px 8px; font-size: 14px; border-radius: 4px; border: 1px solid #666; background: #222; color: #eee; }
+  #unlock button { padding: 4px 12px; font-size: 14px; cursor: pointer; }
+  #ending h1 { font-size: 64px; color: #ffd54a; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="scope"></div>
+  <div id="cross"></div><div id="hit"></div>
+  <div id="vig"></div>
+  <div id="quest" class="panel"><div id="qtitle"></div><div id="qobj"></div><div id="qbounty"></div></div>
+  <canvas id="minimap" width="180" height="180"></canvas>
+  <div id="clock" class="panel"></div>
+  <div id="fruitp" class="panel"><div class="label" data-n="Fruit">Power Fruit</div><div id="fname"></div><div id="fmoves"></div></div>
+  <div id="boss" class="panel"><div class="label" id="bossname">Boss</div><div class="bar"><i id="bossbar"></i></div></div>
+  <div id="lvlup"></div>
+  <div id="savedmark">✓ Game saved</div>
+  <div id="msg"></div>
+  <div id="toast"></div>
+  <div id="prompt" class="panel"></div>
+  <div id="bl" class="panel"><div id="safe">SAFE ZONE · healing</div><div class="label">Health <span id="hptxt"></span></div>
+    <div class="bar"><i id="hpbar"></i></div><div id="lvl"></div><div class="bar xp"><i id="xpbar"></i></div></div>
+  <div id="br" class="panel"><div id="slots"></div><div id="wname"></div><div id="ammo"></div>
+    <div class="bar"><i id="durbar"></i></div><div id="durtxt"></div><div id="inv"></div></div>
+</div>
+<div id="qlog" class="overlay"><div class="panel"></div></div>
+<div id="menu" class="overlay"><div class="panel"></div></div>
+<div id="bigmap" class="overlay"><div class="panel"><canvas id="bigcanvas" width="900" height="620"></canvas>
+  <div style="font-size:13px;opacity:.75;margin-top:6px">White arrow = you · Yellow circle = your quest · Yellow squares = supply crates (after you rescue Hawk) · M / Share to close</div></div></div>
+<div id="fade"></div>
+<div id="start" class="screen">
+  <h1>LELAND WORLD</h1>
+  <p>The zombies took over everything. Your base is the only safe place left.<br>Cross five lands, rescue survivors, collect <span data-n="Fruits">Power Fruits</span>, and face <span data-n="KingTitle">the Zombie Pirate King</span>.</p>
+  <div id="startbtns"><div class="go" id="btn-continue" style="display:none">CONTINUE</div><div class="go" id="btn-new">CLICK TO PLAY</div></div>
+  <p id="saveinfo"></p>
+  <div id="unlock"><span id="unlock-link">🔒 Unlock home names</span><span id="unlock-form" style="display:none"><input id="unlock-pw" type="password" placeholder="Password" autocomplete="current-password"> <button id="unlock-go">Unlock</button> <span id="unlock-msg"></span></span></div>
+  <div class="keys">
+    <span><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump</span><span><b>Mouse</b> aim · <b>Click</b> shoot</span>
+    <span><b>1-9</b> / <b>wheel</b> weapons · <b>R</b> reload</span><span><b>G</b> grenade · <b>T</b> grenade type · <b>H</b> med kit</span>
+    <span><b>F</b> / <b>right-click</b>, <b>C</b>, <b>X</b> fruit power moves</span><span><b>E</b> use / talk</span>
+    <span><b>Q</b> quest log · <b>M</b> map · <b>K</b> skills</span><span><b>N</b> music · <b>Esc</b> pause</span>
+  </div>
+  <p id="padinfo" style="margin-top:14px;color:#9cf;font-size:15px">🎮 PlayStation controller: press any button, then ✕ to play (△ for New Game)</p>
+  <div class="keys">
+    <span><b>Left stick</b> move · <b>L3</b> sprint</span><span><b>Right stick</b> aim · <b>R2</b> shoot</span>
+    <span><b>L2</b>, <b>R1</b>, <b>R3</b> fruit power moves (L2 zooms the sniper)</span><span><b>L1</b> grenade · <b>D-pad ↑</b> grenade type</span>
+    <span><b>✕</b> jump · <b>○</b> use · <b>□</b> reload</span><span><b>△</b> / <b>D-pad ←→</b> weapons · <b>D-pad ↓</b> med kit</span>
+    <span><b>Touchpad</b> quest log · <b>Share</b> map</span><span><b>Options</b> pause (skills are in here)</span>
+  </div>
+</div>
+<div id="pause" class="screen">
+  <h2>Paused</h2>
+  <div id="pausebtns">
+    <div class="go" id="btn-resume">KEEP PLAYING</div>
+    <div class="go alt" id="btn-skills">SKILLS</div>
+    <div class="go alt" id="btn-map">MAP</div>
+    <div class="go alt" id="btn-music">MUSIC</div>
+    <div class="go alt" id="btn-savecode">SAVE CODE</div>
+  </div>
+  <p style="font-size:14px;opacity:.7">Controller: ✕ keep playing · △ skills · □ map · ○ music</p>
+</div>
+<div id="dead" class="screen"><h2 style="color:#f55">YOU GOT BITTEN!</h2><p id="deadtxt"></p><div class="go">CLICK (or press ✕) TO RESPAWN AT BASE</div></div>
+<div id="ending" class="screen">
+  <h1>THE END</h1>
+  <p style="font-size:24px">You defeated <b data-n="King">Captain Goldbones</b>, <span data-n="KingTitle">the Zombie Pirate King</span>, and saved Leland World!</p>
+  <p id="endstats"></p>
+  <p>A game by <b>Leland</b> and <b>Joshua</b>.<br>Thanks for playing!</p>
+  <div class="go" id="btn-endplay">KEEP PLAYING (FREE PLAY)</div>
+</div>
+
+<script>window.LW = {};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="src/names.js?v=1"></script>
+<script src="src/names.home.enc.js?v=1"></script>
+<script src="src/audio.js?v=1"></script>
+<script src="src/music.js?v=1"></script>
+<script src="src/gamepad.js?v=1"></script>
+<script src="src/world.js?v=1"></script>
+<script src="src/areas/hometown.js?v=1"></script>
+<script src="src/areas/woods.js?v=1"></script>
+<script src="src/areas/city.js?v=1"></script>
+<script src="src/areas/fort.js?v=1"></script>
+<script src="src/areas/island.js?v=1"></script>
+<script src="src/fx.js?v=1"></script>
+<script src="src/hud.js?v=1"></script>
+<script src="src/menu.js?v=1"></script>
+<script src="src/player.js?v=1"></script>
+<script src="src/zombies.js?v=1"></script>
+<script src="src/weapons.js?v=1"></script>
+<script src="src/fruits.js?v=1"></script>
+<script src="src/progression.js?v=1"></script>
+<script src="src/base.js?v=1"></script>
+<script src="src/daynight.js?v=1"></script>
+<script src="src/travel.js?v=1"></script>
+<script src="src/quests/story.js?v=1"></script>
+<script src="src/quests.js?v=1"></script>
+<script src="src/save.js?v=1"></script>
+<script src="src/map.js?v=1"></script>
+<script src="src/main.js?v=1"></script>
+</body>
+</html>
