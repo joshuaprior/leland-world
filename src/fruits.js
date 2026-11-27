@@ -10,7 +10,7 @@
 
   // ---------- building blocks ----------
   const aim = () => { LW.camera.getWorldPosition(o); LW.camera.getWorldDirection(fw); };
-  const flat = () => { const l = Math.hypot(fw.x, fw.z) || 1; return new V(fw.x / l, 0, fw.z / l); };
+  const flat = () => { aim(); const l = Math.hypot(fw.x, fw.z) || 1; return new V(fw.x / l, 0, fw.z / l); }; // always the way you face now
   const hit = (z, dmg, knock, extra = {}) => {
     if (extra.freeze) { z.frozen = z.boss ? 1.5 : extra.freeze; z.burn = 0; }
     if (extra.burn) z.burn = extra.burn;

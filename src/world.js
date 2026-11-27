@@ -361,6 +361,17 @@
       const w = ax ? run : width, d = az ? run : width;
       W.addStatic(boxGeo, W.mat(i % 2 ? color : color + 0x0a0a0a), cx, top - 0.15, cz, w, 0.3, d);
       W.addFloor({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, y: top });
+      // railing: 0.85 tall (a normal jump clears it), only where the step is high enough to fall from
+      if (top - y0 >= 0.9) {
+        const RH = 0.85, T = 0.08;
+        for (const side of [-1, 1]) {
+          const rx = ax ? cx : cx + side * (width / 2 - T / 2), rz = az ? cz : cz + side * (width / 2 - T / 2);
+          const rw = ax ? run : T, rd = az ? run : T;
+          W.addCollider({ minX: rx - rw / 2, maxX: rx + rw / 2, minZ: rz - rd / 2, maxZ: rz + rd / 2, minY: top - 0.3, maxY: top + RH });
+          W.addStatic(boxGeo, W.mat(0x5a4026), rx, top + RH - 0.04, rz, ax ? run + 0.02 : 0.1, 0.08, az ? run + 0.02 : 0.1); // handrail
+          W.addStatic(boxGeo, W.mat(0x5a4026), rx, top + RH / 2, rz, 0.06, RH, 0.06); // post
+        }
+      }
     }
     return { x1: x0 + ax * n * run, z1: z0 + az * n * run, run: n * run };
   };

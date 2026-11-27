@@ -66,6 +66,12 @@ A first-person zombie-apocalypse shooter built by Joshua and his nephew Leland (
 - Spitters only spit with a clear line of sight (`canSee` via `W.rayHit`), and acid projectiles stop at walls.
 - Line endings: `.gitattributes` forces LF. Patch scripts that match multi-line text fail on CRLF files; avoid `git stash` round-trips. Write patch scripts with the Write tool (shell heredocs mangle `\\n`).
 - In headless test scripts, regexes inside the JS string sent to the page lose their backslashes (`/5/20/` breaks). Use `.includes()`.
+- Headless frames can be very slow and the game caps dt at 0.05, so wall-clock waits are unreliable. Tests wait for rendered frames (`frames()` in test-fixes/test-controller) and use `LW.gameState()` (start/play/pause/wait/dead) to wait for the right state before each step.
+- The start screen camera looks out of the base gate (set in main.js); the weapon models stay hidden until play. With a save, the save is **loaded at page start** (`preview`) so the start screen shows that base, and `B.previewTurrets` fires turrets at pretend targets. Continue reuses that load. New Game clears the save and reloads with sessionStorage `lw.newgame`, which skips straight to the click screen.
+- Mouse look ignores single `movementX/Y` jumps over 250 and the first 2 moves after grabbing the mouse (Chrome/Windows pointer-lock glitch that flipped the view).
+- `W.stairs` adds 0.85-tall railings (colliders + handrail/posts) on both sides of steps 0.9+ above the stair base; a normal jump (apex 1.28) clears them.
+- In test scripts, top-level `const` in `Runtime.evaluate` persists across calls; wrap snippets in an IIFE to avoid redeclaration errors.
+- Pause screen: clicking outside its buttons does nothing; CONTROLS (or Share on the controller) opens the controls list as a menu over it.
 - Headless tests: wait until `LW.save` and `LW.pad` exist before driving the page, and hold fake buttons for at least ~300 ms. Shorter waits make tests flaky.
 
 ## Testing (tools/)

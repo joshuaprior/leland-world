@@ -20,7 +20,7 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
 ` });
 await send('Page.navigate', { url: pathToFileURL(process.argv[2]).href }); await sleep(1500);
 for (let i = 0; i < 40; i++) { if (await ev(`!!(window.LW && LW.save && LW.pad && document.readyState === 'complete')`)) break; await sleep(500); } await sleep(1500);
-const frames = (n) => new Promise((r) => setTimeout(r, n * 150));
+const frames = async (n) => { await ev(`new Promise(r => { let k = 0; const f = () => (++k >= ${n * 3}) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); })`); await sleep(n * 150); };
 const out = []; out.push('raf: ' + await ev('new Promise(r => { requestAnimationFrame(() => r("runs")); setTimeout(() => r("BLOCKED"), 1000); })'));
 out.push('start shown: ' + await ev(`document.getElementById('start').style.display`));
 await ev(`press(0)`); await frames(3); await ev(`press(0,false)`); await frames(3);

@@ -20,9 +20,13 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
 ` });
 await send('Page.navigate', { url: pathToFileURL(process.argv[2]).href }); await sleep(1500);
 for (let i = 0; i < 40; i++) { if (await ev(`!!(window.LW && LW.save && LW.pad && document.readyState === 'complete')`)) break; await sleep(500); } await sleep(1500);
-const frames = (n) => new Promise((r) => setTimeout(r, n * 150));
+// waits for rendered frames (at least ~150 ms each), so slow headless frames can't make the game miss a button press
+const frames = async (n) => { await ev(`new Promise(r => { let k = 0; const f = () => (++k >= ${n * 3}) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); })`); await sleep(n * 150); };
 // Checks the fixes from play-testing round 1: sub-menus, Esc, map pause, save code menu, icons, bounty HUD.
-const toPlay = async () => { await ev(`LW.usingPad = true; press(0)`); await frames(2); await ev(`press(0,false)`); await frames(2); await ev(`document.getElementById('pause').style.display = 'none'; LW.usingPad = false`); };
+const until = async (js, tries = 20) => { for (let i = 0; i < tries; i++) { if (await ev(js)) return true; await frames(1); } return false; };
+const toPlay = async () => { await ev(`LW.menu.isOpen && LW.menu.close(); LW.map.toggleBig(false)`); for (let i = 0; i < 4 && (await ev(`LW.gameState()`)) !== 'play'; i++) { await ev(`LW.usingPad = true; press(0)`); await frames(2); await ev(`press(0,false)`); await until(`LW.gameState() === 'play'`, 6); } await ev(`document.getElementById('pause').style.display = 'none'; LW.usingPad = false`); };
+// press Options until the pause screen shows (a single short press is sometimes missed headless)
+const pauseNow = async () => { for (let i = 0; i < 4 && (await ev(`LW.gameState()`)) !== 'pause'; i++) { await ev(`LW.usingPad = true; press(9)`); await frames(2); await ev(`press(9,false)`); await until(`LW.gameState() === 'pause'`, 6); } await ev(`LW.usingPad = false`); };
 const out = []; const check = (label, ok) => out.push((ok ? 'PASS ' : 'FAIL ') + label);
 const key = (code) => ev(`document.dispatchEvent(new KeyboardEvent('keydown', { code: '${code}', key: '${code}', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { code: '${code}', bubbles: true }))`);
 await ev(`press(0)`); await frames(3); await ev(`press(0,false)`); await frames(3); // start with the controller
@@ -43,7 +47,7 @@ await key('Escape'); await frames(2);
 check('Esc closes workbench', await ev(`!LW.menu.isOpen`));
 // pause: Esc closes it
 await toPlay();
-await ev(`LW.usingPad = true; press(9)`); await frames(2); await ev(`press(9,false)`); await frames(2); await ev(`LW.usingPad = false`);
+await pauseNow();
 check('paused', await ev(`document.getElementById('pause').style.display === 'flex'`));
 await key('Escape'); await frames(3);
 check('Esc closes pause (asks for the mouse)', await ev(`LOCKS > 0`));
@@ -74,7 +78,7 @@ check('HUD shows bounty progress', await ev(`document.getElementById('qbtext').t
 // ----- round 2 -----
 await ev(`LW.menu.isOpen && LW.menu.close(); LW.map.toggleBig(false)`); await frames(1); await toPlay();
 // Esc on pause keeps the game frozen until the click
-await ev(`LW.usingPad = true; press(9)`); await frames(2); await ev(`press(9,false)`); await frames(2); await ev(`LW.usingPad = false`);
+await pauseNow();
 check('r2 paused', await ev(`document.getElementById('pause').style.display === 'flex'`));
 await key('Escape'); await frames(2);
 await ev(`window.Z0 = LW.zombies.spawn(LW.player.pos.x + 8, LW.player.pos.z, { aggro: true }); window.ZP = Z0.pos.x + ',' + Z0.pos.z`); await frames(6);
@@ -86,7 +90,7 @@ await toPlay();
 check('r2 back in play after controller X', await ev(`document.getElementById('clickhint').style.display === 'none'`));
 await ev(`Z0.alive && LW.zombies.kill(Z0)`);
 // map opened from the pause menu: Esc goes back to pause
-await ev(`LW.usingPad = true; press(9)`); await frames(2); await ev(`press(9,false)`); await frames(2); await ev(`LW.usingPad = false`);
+await pauseNow();
 await ev(`document.getElementById('btn-map').click()`); await frames(2);
 check('r2 map open from pause', await ev(`LW.map.bigOpen && LW.map.fromPause`));
 await ev(`document.dispatchEvent(new Event('pointerlockchange'))`); await frames(2); // what Esc does while the mouse is grabbed
@@ -111,7 +115,7 @@ check('r2 HUD inventory icons only: ' + inv, /🩹/.test(inv) && /🔩/.test(inv
 const trustedClick = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
 await ev(`LW.menu.isOpen && LW.menu.close(); LW.map.toggleBig(false)`); await toPlay();
 // Esc on pause -> click screen; a REAL click on it asks for the mouse and the click screen is what gets the click
-await ev(`LW.usingPad = true; press(9)`); await frames(2); await ev(`press(9,false)`); await frames(2); await ev(`LW.usingPad = false`);
+await pauseNow();
 await key('Escape'); await frames(2);
 check('r3 Esc on pause shows click screen', await ev(`document.getElementById('clickhint').style.display === 'flex' && document.getElementById('pause').style.display === 'none'`));
 check('r3 click screen is on top and takes clicks', await ev(`document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#clickhint') !== null`));
@@ -128,15 +132,18 @@ check('r3 gun kill still counts for the bounty', gb === 1);
 const spitTest = async (wall) => ev(`(async () => {
   LW.zombies.list.forEach(z => z.alive && LW.zombies.kill(z));
   LW.zombies.projectiles.forEach(p => LW.fx.removeObj(p.mesh)); LW.zombies.projectiles.length = 0; LW.zombies.puddles.length = 0;
-  const P = LW.player; P.pos.set(-20, 0, 20); P.hp = P.maxHp;
-  ${wall ? "LW.world.addCollider({ minX: -40, maxX: 0, minZ: 25, maxZ: 26, minY: -1, maxY: 8 });" : ''}
-  const z = LW.zombies.spawn(-20, 34, { kind: 'spitter', aggro: true });
+  const P = LW.player, W = LW.world;
+  const clear = (x, z) => { const o = new THREE.Vector3(x, 1.6, z + 14), d = new THREE.Vector3(0, -0.4, -14); const l = d.length(); d.normalize(); return W.rayHit(o, d, l) >= l - 0.3; };
+  let X = -20, Zp = 20; for (const [x, z] of [[-20, 20], [30, 20], [-60, 20], [60, -20], [20, -30], [-20, 40]]) if (clear(x, z)) { X = x; Zp = z; break; }
+  P.pos.set(X, 0, Zp); P.hp = P.maxHp;
+  ${wall ? "LW.world.addCollider({ minX: X - 20, maxX: X + 20, minZ: Zp + 5, maxZ: Zp + 6, minY: -1, maxY: 8 });" : ''}
+  const z = LW.zombies.spawn(X, Zp + 14, { kind: 'spitter', aggro: true });
   let shots = 0, landedPastWall = 0;
-  for (let i = 0; i < 40; i++) {
-    await new Promise(r => setTimeout(r, 100));
-    P.pos.set(-20, 0, 20); z.pos.z = Math.max(z.pos.z, 30); // hold both in place
+  for (let i = 0; i < 50; i++) {
+    await new Promise(r => { let k = 0; const f = () => (++k >= 2) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); });
+    P.pos.set(X, 0, Zp); z.pos.z = Math.max(z.pos.z, Zp + 10); // hold both in place
     shots = Math.max(shots, LW.zombies.projectiles.length);
-    for (const p of LW.zombies.projectiles) if (p.pos.z < 24.5) landedPastWall++;
+    for (const p of LW.zombies.projectiles) if (p.pos.z < Zp + 4.5) landedPastWall++;
   }
   LW.zombies.kill(z);
   ${wall ? "LW.world.removeCollider && 0;" : ''}
@@ -153,5 +160,100 @@ check('r3 HUD icons are spaced items', await ev(`document.querySelectorAll('#inv
 await ev(`LW.map.toggleBig(true); LOCKS = 0`); await frames(2);
 await ev(`document.dispatchEvent(new Event('pointerlockchange'))`); await frames(3);
 check('r3 Esc on M-map tries to grab the mouse back', await ev(`!LW.map.bigOpen && LOCKS > 0 && document.getElementById('pause').style.display === 'none'`));
+// ----- batch 4 -----
+await ev(`LW.menu.isOpen && LW.menu.close(); LW.map.toggleBig(false)`); await toPlay();
+// clicking the dark area around the pause buttons does nothing
+await pauseNow();
+await trustedClick(30, 300); await frames(3);
+check('b4 click outside pause buttons keeps the pause screen', await ev(`document.getElementById('pause').style.display === 'flex' && document.getElementById('clickhint').style.display !== 'flex'`));
+// controls list
+await ev(`document.getElementById('btn-controls').click()`); await frames(2);
+check('b4 controls list opens', await ev(`LW.menu.isOpen && LW.menu.cfg.title === 'Controls' && LW.menu.cfg.items.length > 30 && document.getElementById('pause').style.display === 'none'`));
+await key('Escape'); await frames(2);
+check('b4 Esc on controls returns to pause screen', await ev(`!LW.menu.isOpen && document.getElementById('pause').style.display === 'flex'`));
+for (let i = 0; i < 4 && !(await ev(`LW.menu.isOpen`)); i++) { await ev(`LW.usingPad = true; press(8)`); await frames(2); await ev(`press(8,false)`); await frames(2); }
+check('b4 Share on pause opens controls (controller list first)', await ev(`LW.menu.isOpen && LW.menu.cfg.title === 'Controls' && /controller/.test(LW.menu.cfg.items[0].header || '')`));
+for (let i = 0; i < 4 && (await ev(`LW.menu.isOpen`)); i++) { await ev(`press(1)`); await frames(2); await ev(`press(1,false)`); await frames(2); }
+check('b4 ○ closes controls back to pause', await ev(`!LW.menu.isOpen && document.getElementById('pause').style.display === 'flex'`));
+await ev(`press(0)`); await frames(2); await ev(`press(0,false)`); await frames(2); await ev(`LW.usingPad = false`);
+// tornado goes the way you face now, not the way you faced for the last move
+await toPlay();
+const tor = await ev(`(async () => {
+  const P = LW.player, F = LW.fruits; P.fruit = 'dune'; F.mastery.dune = 100; F.cd = [0, 0, 0];
+  P.yaw = 0; await new Promise(r => { let k = 0; const f = () => (++k >= 4) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }); F.use(0);
+  P.yaw = Math.PI / 2; await new Promise(r => { let k = 0; const f = () => (++k >= 4) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }); F.cd = [0, 0, 0];
+  const n = F.zones.length; F.use(1); const z = F.zones[F.zones.length - 1];
+  if (F.zones.length === n || !z.vel) return 'no zone';
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), l = Math.hypot(z.vel.x, z.vel.z);
+  return ((z.vel.x * fx + z.vel.z * fz) / l).toFixed(3);
+})()`);
+check('b4 tornado moves the way you face (dot=' + tor + ')', parseFloat(tor) > 0.98);
+// ----- batch 5 (runs before the batch-4 reload at the end) -----
+await toPlay();
+// meals: HUD timer
+await ev(`LW.base.buffs.speed = 100; LW.hud.update(0.016)`);
+check('b5 meal timer on HUD', await ev(`document.getElementById('clock').textContent.includes('🍜 Speedy 1:40')`));
+await ev(`LW.base.buffs.speed = 0`);
+// bounty: cancel from the quest board
+await ev(`LW.bounties.active = { type: 'kill', kind: 'walker', need: 20, n: 3, reward: [1, 1, 1] }; LW.bounties.openBoard()`); await frames(1);
+await ev(`(() => { const i = LW.menu.cfg.items.findIndex(x => x.label === 'Cancel this bounty'); LW.menu.sel = i; LW.menu.choose(); })()`); await frames(1);
+check('b5 bounty canceled, new offers shown', await ev(`LW.bounties.active === null && LW.menu.isOpen && LW.menu.cfg.items.some(x => /^Defeat|^Open/.test(x.label))`));
+await ev(`LW.menu.close()`); await toPlay();
+// stairs: the railing stops a sidestep off the stairs, a jump clears it
+const stairs = await ev(`(() => {
+  const W = LW.world;
+  for (const [x, z] of [[20, -20], [-20, 30], [40, 30], [60, -30], [-10, 45], [30, 45]]) {
+    let ok = true; for (let dx = -2; dx <= 8; dx += 1) for (let dz = -4; dz <= 4; dz += 1) if (W.blocked(x + dx, z + dz, 0.5)) ok = false;
+    if (ok) { W.stairs(x, z, '+x', 1.6, 3.2, 0x777777); return [x, z]; }
+  }
+  return null;
+})()`);
+check('b5 found an open spot for test stairs', !!stairs);
+if (stairs) {
+  const [sx, sz] = stairs;
+  const hold = async (codes, n) => { for (const c of codes) await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { code: '${c}', bubbles: true }))`); await frames(n); for (const c of codes) await ev(`document.dispatchEvent(new KeyboardEvent('keyup', { code: '${c}', bubbles: true }))`); };
+  await ev(`const P = LW.player; P.pos.set(${sx} + 6.5 * 0.55, 2.24, ${sz}); P.vel.set(0, 0, 0); P.yaw = -Math.PI / 2; P.pitch = 0`); await frames(2);
+  await hold(['KeyD'], 6);
+  check('b5 railing: sidestep stays on the stairs', await ev(`LW.player.pos.y > 1.5 && Math.abs(LW.player.pos.z - ${sz}) < 0.8`));
+  await hold(['KeyA'], 6);
+  check('b5 railing on the other side too', await ev(`LW.player.pos.y > 1.5 && Math.abs(LW.player.pos.z - ${sz}) < 0.8`));
+  await ev(`const P = LW.player; P.pos.set(${sx} + 6.5 * 0.55, 2.24, ${sz}); P.vel.set(0, 0, 0)`); await frames(2);
+  await hold(['KeyD', 'Space'], 8); await frames(4);
+  check('b5 jumping clears the railing', await ev(`LW.player.pos.z > ${sz} + 0.9`));
+}
+// mouse: one huge bogus jump is ignored, normal moves still turn (needs the real mouse grab)
+await ev(`delete document.querySelector('canvas').requestPointerLock`);
+await toPlay(); await trustedClick(640, 360); await frames(3);
+const locked = await ev(`!!document.pointerLockElement`);
+if (locked) {
+  await ev(`window.Y0 = LW.player.yaw; for (let i = 0; i < 3; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: 5, bubbles: true }))`);
+  await ev(`window.Y1 = LW.player.yaw; document.dispatchEvent(new MouseEvent('mousemove', { movementX: 900, bubbles: true }))`);
+  check('b5 bogus mouse jump ignored', await ev(`LW.player.yaw === Y1`));
+  await ev(`document.dispatchEvent(new MouseEvent('mousemove', { movementX: 20, bubbles: true }))`);
+  check('b5 normal mouse moves still turn', await ev(`LW.player.yaw !== Y1`));
+  await ev(`document.exitPointerLock()`); await frames(2);
+} else out.push('SKIP b5 mouse checks (headless did not grab the mouse)');
+await ev(`const c = document.querySelector('canvas'); c.requestPointerLock = () => { LOCKS++; return Promise.reject(new Error('headless')); }`);
+await toPlay();
+// make a save with turrets for the start-screen checks after the reload
+await ev(`LW.base.build('turrets'); LW.save.enabled = true; LW.save.save(true)`);
+// start screen: no weapon models, camera at the base gate
+await send('Page.navigate', { url: pathToFileURL(process.argv[2]).href }); await sleep(1500);
+for (let i = 0; i < 40; i++) { if (await ev(`!!(window.LW && LW.save && LW.pad && document.readyState === 'complete')`)) break; await sleep(500); } await sleep(1000);
+check('b4 start screen camera looks out the gate, no weapon models', await ev(`LW.camera.position.x === -47 && LW.camera.position.z === -28 && LW.weapons.vm.visible === false`));
+// ----- batch 5: start screen shows the saved base -----
+check('b5 start screen loaded the saved base (2 turrets)', await ev(`LW.gameState() === 'start' && LW.base.turrets.length === 2`));
+const r0 = await ev(`LW.base.turrets.map(t => t.head.rotation.y).join(',')`); await frames(12);
+check('b5 turrets fire behind the start screen', (await ev(`LW.base.turrets.map(t => t.head.rotation.y).join(',')`)) !== r0);
+// Continue with the controller: same save, nothing built twice
+for (let i = 0; i < 4 && (await ev(`LW.gameState()`)) === 'start'; i++) { await ev(`press(0)`); await frames(2); await ev(`press(0,false)`); await frames(2); }
+check('b5 Continue keeps the save, turrets not doubled', await ev(`LW.gameState() === 'play' && LW.base.turrets.length === 2 && LW.base.built.turrets === true`));
+// New Game from a previewed save: reload into a clean world, one click to start
+await send('Page.navigate', { url: pathToFileURL(process.argv[2]).href }); await sleep(1500);
+for (let i = 0; i < 40; i++) { if (await ev(`!!(window.LW && LW.save && LW.pad && document.readyState === 'complete')`)) break; await sleep(500); } await sleep(1000);
+await ev(`document.getElementById('btn-new').click()`); await frames(1);
+await ev(`document.getElementById('btn-new').click()`); await sleep(1500);
+for (let i = 0; i < 40; i++) { if (await ev(`!!(window.LW && LW.save && LW.pad && document.readyState === 'complete' && LW.gameState)`)) break; await sleep(500); } await sleep(1500);
+check('b5 New Game: clean world, waiting for one click', await ev(`LW.gameState() === 'wait' && LW.base.turrets.length === 0 && LW.prog.level === 1 && document.getElementById('clickhint').style.display === 'flex'`));
 console.log(out.join('\n')); console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'NO ERRORS');
 ws.close(); proc.kill(); process.exit(0);

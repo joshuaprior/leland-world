@@ -55,11 +55,19 @@
   const waitClick = () => { state = 'wait'; $('clickhint').style.display = 'flex'; };
   $('clickhint').onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); LW.usingPad = false; lock(); };
   document.addEventListener('pointerlockerror', lockFailed);
+  LW.gameState = () => state; // read-only, for tests: start / play / pause / wait / dead
   LW.relock = () => { if (state === 'play' && !LW.usingPad) lock(); };
 
   // ---------- start screen: Continue / New Game ----------
+  // Behind the start screen, look out of the home base through its gate (the weapon models show once you play).
+  LW.weapons.vm.visible = false;
+  camera.position.set(-47, 2, -28); camera.rotation.set(0.03, -Math.PI / 2, 0, 'YXZ');
   let started = false, newArmed = false;
   const hasSave = LW.save.has();
+  // With a saved game, load it right away so the start screen shows YOUR base (turrets, garden, survivors).
+  const preview = hasSave && LW.save.load();
+  let freshStart = false;
+  try { freshStart = sessionStorage.getItem('lw.newgame') === '1'; sessionStorage.removeItem('lw.newgame'); } catch (e) { /* ignore */ }
   if (hasSave) {
     $('btn-continue').style.display = 'block';
     $('btn-new').textContent = 'NEW GAME';
@@ -68,6 +76,8 @@
   } else if (LW.save.needsUnlock) $('saveinfo').textContent = 'You have a saved game from before the name change. Unlock home names to continue it.';
 
   // ---------- unlock home names (start screen) ----------
+  // after New Game's reload: skip the start screen and wait for one click (or ✕) to begin
+  if (freshStart && !hasSave) setTimeout(() => { started = true; LW.save.enabled = true; enterPlay(); waitClick(); }, 0);
   if (LW.namesUnlocked) $('unlock-link').textContent = '🔓 Home names unlocked';
   else if (!LW.HOME_NAMES_ENC) $('unlock').style.display = 'none';
   $('unlock').onclick = (e) => e.stopPropagation();
@@ -98,8 +108,12 @@
     }
     started = true;
     if (mode === 'continue') {
-      if (LW.save.load()) { welcomed = true; LW.hud.msg(`Welcome back!\n${LW.quests.objective()}`, 4); }
-    } else LW.save.clear();
+      if (preview || LW.save.load()) { welcomed = true; LW.hud.msg(`Welcome back!\n${LW.quests.objective()}`, 4); }
+    } else {
+      LW.save.clear();
+      // the saved game was loaded for the start screen, so start a clean world by reloading
+      if (preview) { try { sessionStorage.setItem('lw.newgame', '1'); } catch (e) { /* ignore */ } location.reload(); return; }
+    }
     LW.save.enabled = true;
     LW.audio.init();
     if (viaPad) { LW.usingPad = true; enterPlay(); } else { LW.usingPad = false; lock(); }
@@ -148,7 +162,22 @@
     LW.menu.open({ title: 'Save code', items });
   };
   $('btn-savecode').onclick = (e) => { e.stopPropagation(); saveCodeMenu(); };
-  $('pause').onclick = resume;
+  // The controls list opens over the pause screen; closing it goes back to the pause screen.
+  const CONTROLS = {
+    keys: [['Move', 'W A S D'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Look / aim', 'Mouse'], ['Shoot', 'Left click'], ['Reload', 'R'],
+      ['Change weapon', '1-9 or mouse wheel'], ['Sniper zoom', 'Right click'], ['Throw grenade', 'G'], ['Grenade type', 'T'], ['Med kit', 'H'],
+      ['Fruit moves', 'F (or right click), C, X'], ['Use / talk', 'E'], ['Quest log', 'Q or Tab'], ['Map', 'M'], ['Skills', 'K'], ['Music on/off', 'N'], ['Pause', 'Esc']],
+    pad: [['Move', 'Left stick'], ['Sprint', 'L3 (press the left stick)'], ['Look / aim', 'Right stick'], ['Jump', '✕'], ['Shoot', 'R2'], ['Reload', '□'],
+      ['Change weapon', '△ or D-pad ← →'], ['Sniper zoom', 'L2'], ['Throw grenade', 'L1'], ['Grenade type', 'D-pad ↑'], ['Med kit', 'D-pad ↓'],
+      ['Fruit moves', 'L2, R1, R3'], ['Use / talk', '○'], ['Quest log', 'Touchpad'], ['Map', 'Share'], ['Pause', 'Options'], ['Skills', '△ on the pause screen']],
+  };
+  const controlsMenu = () => {
+    const rows = (list) => list.map(([label, desc]) => ({ label, desc, act: () => {} }));
+    const kb = [{ header: '⌨️ Keyboard and mouse' }, ...rows(CONTROLS.keys)], pad = [{ header: '🎮 PlayStation controller' }, ...rows(CONTROLS.pad)];
+    $('pause').style.display = 'none';
+    LW.menu.open({ title: 'Controls', items: LW.usingPad ? pad.concat(kb) : kb.concat(pad), onClose: () => { if (state === 'pause') $('pause').style.display = 'flex'; } });
+  };
+  $('btn-controls').onclick = (e) => { e.stopPropagation(); controlsMenu(); };
   $('dead').onclick = () => { LW.player.reset(); $('dead').style.display = 'none'; state = 'play'; lock(); };
   $('btn-endplay').onclick = (e) => { e.stopPropagation(); LW.travel.closeEnding(); };
 
@@ -169,8 +198,14 @@
   const overlayOpen = () => LW.menu.isOpen || LW.endingOpen || LW.map.bigOpen;
 
   // ---------- mouse ----------
+  // Chrome on Windows sometimes reports one huge bogus jump while the mouse is grabbed (and often right after grabbing it).
+  // That made the view suddenly flip. Ignore single jumps that are far bigger than any real hand movement.
+  let skipMoves = 0;
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) skipMoves = 2; });
   document.addEventListener('mousemove', (e) => {
     if (state !== 'play' || overlayOpen() || !document.pointerLockElement) return;
+    if (skipMoves > 0) { skipMoves--; return; }
+    if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
     const P = LW.player, sens = LW.weapons.zoom ? 0.0007 : 0.0022;
     P.yaw -= e.movementX * sens;
     P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - e.movementY * sens));
@@ -239,7 +274,7 @@
     if (LW.endingOpen) return { menu: () => LW.travel.closeEnding() };
     if (LW.map.bigOpen && state === 'play') { const shut = closeMap; return { menu: shut, circle: shut, share: shut }; }
     if (state === 'wait') return { menu: () => { LW.usingPad = true; enterPlay(); } };
-    if (state === 'pause') return { menu: resume, alt: pauseSkills, sq: pauseMap, circle: () => { LW.audio.init(); LW.music.toggle(); } };
+    if (state === 'pause') return { menu: resume, alt: pauseSkills, sq: pauseMap, circle: () => { LW.audio.init(); LW.music.toggle(); }, share: controlsMenu };
     if (state === 'start' || LW.player.dead) {
       return {
         menu: () => {
@@ -258,6 +293,7 @@
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.05);
     LW.pad.poll(dt, padHandlers());
+    if (state === 'start' && preview) { LW.base.previewTurrets(dt); LW.fx.update(dt); }
     if ((state === 'play' || state === 'dead') && !LW.menu.isOpen && !LW.endingOpen && !LW.map.bigOpen) {
       t += dt;
       LW.player.update(dt);

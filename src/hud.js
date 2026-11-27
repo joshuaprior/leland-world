@@ -87,6 +87,8 @@
     const gr = WP.gUnlocked.frag ? `<span class="it">💣${gIcon} ${WP.grenades[WP.gType]}</span>` : '';
     set('inv', 'html', `${gr}<span class="it">🩹 ${P.medkits}</span><span class="it">🔩 ${P.scrap}</span><span class="it">⚙️ ${P.parts}</span>`);
 
+    // meals: icon, name and time left, e.g. " · 🍜 Speedy 3:42"
+    const meal = (id, label) => { const s = Math.ceil(LW.base.buffs[id] || 0); return s > 0 ? ` · ${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; };
     // quest + bounty + clock
     set('qtitle', 'text', Q.title());
     set('qobj', 'text', Q.objective());
@@ -95,7 +97,7 @@
     set('qbfill', 'width', b ? Math.round((100 * b.n) / b.need) + '%' : '0%');
     const qb = document.getElementById('qbounty'); if (qb.classList.contains('none') !== !b) qb.classList.toggle('none', !b);
     const D = LW.daynight;
-    set('clock', 'text', `Day ${D.day} · ${D.label()}${LW.base.buff('speed') ? ' · speed meal' : ''}${LW.base.buff('power') ? ' · power meal' : ''}${LW.base.buff('iron') ? ' · iron meal' : ''}`);
+    set('clock', 'text', `Day ${D.day} · ${D.label()}${meal('speed', '🍜 Speedy')}${meal('power', '🥧 Power')}${meal('iron', '🍲 Iron')}`);
 
     // fruit: three moves with cooldowns
     if (P.fruit) {

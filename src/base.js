@@ -95,7 +95,7 @@
       label: name, desc: `${desc} for 4 minutes · ${B.food ? '1 garden food' : '6 scrap'}`,
       act: () => {
         if (B.food > 0) B.food--; else if (!M().pay(6)) return;
-        B.buffs[id] = 240; LW.audio.play('eat'); LW.hud.toast(`Yum! ${name}!`); return 'close';
+        B.buffs[id] = 240; LW.audio.play('eat'); LW.hud.toast(`Yum! ${name}! ${desc} for 4 minutes. It works right away.`); return 'close';
       },
     });
     M().open({ title: 'Chef Bo', subtitle: `"Hungry? I'll cook you up something good!" (Garden food: ${B.food})`, items: [
@@ -254,6 +254,19 @@
     B.initCrates();
   };
 
+  // Behind the start screen: turrets swing around and fire at pretend zombies outside the gate.
+  B.previewTurrets = (dt) => {
+    for (const t of B.turrets) {
+      t.pcd = (t.pcd === undefined ? Math.random() * 1.5 : t.pcd) - dt;
+      if (t.pcd > 0) continue;
+      t.pcd = 0.5 + Math.random() * 1.8;
+      const tx = -12 - Math.random() * 22, tz = -28 + (Math.random() - 0.5) * 22;
+      t.head.rotation.y = Math.atan2(-(tx - t.x), -(tz - t.z));
+      const to = new V(tx, 1.2, tz);
+      LW.fx.bolt(new V(t.x, 2.5, t.z), to, 0xffe080, 0.05, 0.05);
+      LW.fx.burst(to, 0x4f7a2a, 8, 4, 0.5, 0.15);
+    }
+  };
   B.serialize = () => ({ rescued: B.rescued.slice(), built: Object.assign({}, B.built), food: B.food, buffs: Object.assign({}, B.buffs), crates: B.crates.filter((c) => c.opened).map((c) => c.i) });
   B.restore = (s) => {
     for (const id of s.rescued || []) B.rescue(id, true);
@@ -287,9 +300,12 @@
     return (b.type === 'kill' ? `Bounty: defeat ${b.need} ${KIND_NAMES[b.kind]}` : `Bounty: open ${b.need} supply crates`) + ` (${b.n}/${b.need})`;
   };
   BT.openBoard = () => {
+    const build = () => {
     const items = [];
-    if (BT.active) items.push({ label: 'Current: ' + BT.text(), desc: `Reward: ${BT.active.reward[0]} scrap, ${BT.active.reward[1]} parts, ${BT.active.reward[2]} XP`, disabled: true, act: () => {} });
-    else {
+    if (BT.active) {
+      items.push({ label: 'Current: ' + BT.text(), desc: `Reward: ${BT.active.reward[0]} scrap, ${BT.active.reward[1]} parts, ${BT.active.reward[2]} XP`, disabled: true, act: () => {} });
+      items.push({ label: 'Cancel this bounty', desc: 'No penalty. You can pick a new one right away.', act: () => { BT.active = null; LW.hud.toast('Bounty canceled'); LW.audio.play('empty'); } });
+    } else {
       const offers = [make()]; if (LW.base.built.radio) offers.push(make(), make());
       for (const b of offers) items.push({
         label: b.type === 'kill' ? `Defeat ${b.need} ${KIND_NAMES[b.kind]}` : `Open ${b.need} supply crates`,
@@ -297,8 +313,10 @@
         act: () => { BT.active = b; LW.hud.toast('Bounty accepted!'); return 'close'; },
       });
     }
+    return items.concat([{ label: 'Close', act: () => 'close' }]);
+    };
     const q = LW.quests.current();
-    LW.menu.open({ title: 'Quest Board', subtitle: q ? `Story quest: ${q.title} (see your quest log)` : (LW.base.built.radio ? 'Bounties from the radio tower' : 'Build a Radio Tower for bigger bounties!'), items: items.concat([{ label: 'Close', act: () => 'close' }]) });
+    LW.menu.open({ title: 'Quest Board', subtitle: q ? `Story quest: ${q.title} (see your quest log)` : (LW.base.built.radio ? 'Bounties from the radio tower' : 'Build a Radio Tower for bigger bounties!'), items: build(), rebuild: build });
   };
   function progress() {
     const b = BT.active;
