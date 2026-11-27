@@ -237,6 +237,61 @@ await ev(`const c = document.querySelector('canvas'); c.requestPointerLock = () 
 await toPlay();
 // make a save with turrets for the start-screen checks after the reload
 await ev(`LW.base.build('turrets'); LW.save.enabled = true; LW.save.save(true)`);
+// ----- batch 6: stairs (smooth camera, landing rails, rails on stacked flights) -----
+await toPlay();
+const climb = await ev(`(() => {
+  const P = LW.player, key = (c, d) => document.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c, bubbles: true }));
+  let stuck = false; const cams = [], path = [];
+  const walk = (yaw, until, max = 400) => { P.yaw = yaw; key('KeyW', true); let i = 0; for (; i < max && !until(); i++) { P.update(1 / 60); cams.push(P.camY); } key('KeyW', false); for (let k = 0; k < 20; k++) P.update(1 / 60); if (i >= max) stuck = true; path.push(P.pos.x.toFixed(2) + ',' + P.pos.y.toFixed(2) + ',' + P.pos.z.toFixed(2) + ' i' + i); };
+  LW.zombies.list.forEach(z => z.alive && LW.zombies.kill(z)); LW.zombies.projectiles.length = 0; P.kb.set(0, 0, 0); P.dead = false; P.hp = P.maxHp;
+  ['Space', 'KeyA', 'KeyD', 'KeyS', 'ShiftLeft'].forEach(c => key(c, false)); Object.assign(LW.pad, { jump: false, moveX: 0, moveY: 0, sprint: false }); // nothing held from earlier steps
+  P.pos.set(23.6, 0, -88); P.vel.set(0, 0, 0); P.camY = undefined;
+  walk(-Math.PI / 2, () => P.pos.x >= 32.2);
+  let maxStep = 0; for (let i = 1; i < cams.length; i++) maxStep = Math.max(maxStep, Math.abs(cams[i] - cams[i - 1]));
+  walk(-Math.PI / 2, () => P.pos.x > 33.2, 60); const farRail = P.pos.x < 33.2 && P.pos.y > 3.9; stuck = false;
+  walk(0, () => P.pos.z <= -90.2);
+  walk(0, () => P.pos.z < -91, 60); const sideRail = P.pos.z > -91 && P.pos.y > 3.9; stuck = false;
+  walk(Math.PI / 2, () => P.pos.x <= 23);
+  walk(Math.PI, () => P.pos.z >= -88);
+  walk(-Math.PI / 2, () => P.pos.x >= 31.5);
+  walk(-Math.PI / 2, () => P.pos.x >= 33.5, 120);
+  const top = P.pos.y;
+  P.pos.set(30.5, 4.3, -90.2); P.vel.set(0, 0, 0); P.yaw = Math.PI / 2; for (let k = 0; k < 10; k++) P.update(1 / 60);
+  key('KeyA', true); for (let k = 0; k < 60; k++) P.update(1 / 60); key('KeyA', false);
+  const stacked = P.pos.y > 4;
+  P.pos.set(-60, 0, -30); P.camY = undefined;
+  return { maxStep, farRail, sideRail, stuck, top, stacked, path, state: LW.gameState(), fruit: P.fruit, menu: LW.menu.isOpen, onIsland: LW.travel.onIsland, B: JSON.stringify(LW.world.B) };
+})()`);
+check('b6 camera glides up stairs (max ' + climb.maxStep.toFixed(3) + ' per frame)', climb.maxStep < 0.12);
+check('b6 landing far-end rail', climb.farRail);
+check('b6 landing side rail', climb.sideRail);
+check('b6 full tower climb reaches the top, never stuck (y ' + climb.top.toFixed(1) + ')', !climb.stuck && climb.top > 11.5);
+check('b6 stacked flight has rails from its first step', climb.stacked);
+const sky = await ev(`(() => {
+  const P = LW.player, key = (c, d) => document.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c, bubbles: true }));
+  LW.zombies.list.forEach(z => z.alive && LW.zombies.kill(z)); P.kb.set(0, 0, 0); P.dead = false; P.hp = P.maxHp;
+  ['Space', 'KeyA', 'KeyD', 'KeyS', 'ShiftLeft'].forEach(c => key(c, false)); Object.assign(LW.pad, { jump: false, moveX: 0, moveY: 0, sprint: false });
+  const walk = (yaw, until, max = 400) => { P.yaw = yaw; key('KeyW', true); for (let i = 0; i < max && !until(); i++) P.update(1 / 60); key('KeyW', false); for (let k = 0; k < 20; k++) P.update(1 / 60); };
+  const E = -Math.PI / 2, Wd = Math.PI / 2, N = 0, S = Math.PI;
+  P.pos.set(177.6, 0, -102.6); P.vel.set(0, 0, 0);
+  for (let f = 0; f < 5; f++) {
+    if (f % 2 === 0) { walk(E, () => P.pos.x >= 185.8); if (f < 4) walk(N, () => P.pos.z <= -104.8); }
+    else { walk(Wd, () => P.pos.x <= 177.2); walk(S, () => P.pos.z >= -102.6); }
+  }
+  const topY = P.pos.y;
+  walk(E, () => false, 60); const far = P.pos.x < 187.1 && P.pos.y > 19.9;
+  walk(S, () => false, 60); const side = P.pos.z < -101.8 && P.pos.y > 19.9;
+  walk(N, () => P.pos.z < -108, 200); const roof = P.pos.z < -107.9 && P.pos.y > 19.9;
+  P.pos.set(21, 12, -89); P.vel.set(0, 0, 0); for (let k = 0; k < 10; k++) P.update(1 / 60);
+  walk(E, () => false, 90); const hole = P.pos.x < 22 && P.pos.y > 11.9;
+  P.pos.set(-60, 0, -30); P.camY = undefined;
+  return { topY, far, side, roof, hole };
+})()`);
+check('b6 skyscraper fire escape reaches the top (y ' + sky.topY.toFixed(1) + ')', sky.topY > 19.9);
+check('b6 skyscraper top landing: far rail', sky.far);
+check('b6 skyscraper top landing: open-air side rail', sky.side);
+check('b6 skyscraper top landing: step off onto the roof', sky.roof);
+check('b6 tower lookout: rail around the stairwell hole', sky.hole);
 // start screen: no weapon models, camera at the base gate
 await send('Page.navigate', { url: pathToFileURL(process.argv[2]).href }); await sleep(1500);
 for (let i = 0; i < 40; i++) { if (await ev(`!!(window.LW && LW.save && LW.pad && document.readyState === 'complete')`)) break; await sleep(500); } await sleep(1000);

@@ -35,7 +35,7 @@ LW.areas.city = {
     W.solid(185, -114, 16, 16, 20, 0x5a6878, '#5a6878');
     W.addFloor({ minX: 177, maxX: 193, minZ: -122, maxZ: -106, y: 20 });
     W.box(185, -121.85, 16, 0.3, 1, 0x4a5868, { y: 20 }); W.box(177.15, -114, 0.3, 16, 1, 0x4a5868, { y: 20 }); W.box(192.85, -114, 0.3, 16, 1, 0x4a5868, { y: 20 });
-    W.zigzag(178, -102.6, 5, 4, 0x555a60);
+    W.zigzag(178, -102.6, 5, 4, 0x555a60, { topOpen: '-z' }); // step off south onto the roof
     W.cyl(189, 20, -117, 0.2, 8, 0x999999, false);
     W.label('SKYSCRAPER', 185, 24, -106, '#9cf', 7);
     // Mall with a food court

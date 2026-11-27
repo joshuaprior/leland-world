@@ -67,8 +67,12 @@
     W.resolve(P.pos, 0.4, false);
     if (P.onGround && P.moving) P.bobT += dt * speed * 1.6;
 
+    // Camera height glides over stair steps instead of snapping up 0.32 per step (that looked like jitter).
+    // Jumps, falls and teleports (big or airborne changes) still follow instantly.
+    if (P.camY === undefined || !P.onGround || Math.abs(P.pos.y - P.camY) > 0.7) P.camY = P.pos.y;
+    else P.camY += (P.pos.y - P.camY) * Math.min(1, dt * 12);
     const cam = LW.camera;
-    cam.position.set(P.pos.x, P.pos.y + 1.7 + (P.onGround && P.moving ? Math.sin(P.bobT) * 0.06 : 0) - (water ? 0.6 : 0), P.pos.z);
+    cam.position.set(P.pos.x, P.camY + 1.7 + (P.onGround && P.moving ? Math.sin(P.bobT) * 0.06 : 0) - (water ? 0.6 : 0), P.pos.z);
     cam.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
 
     if (water && !P.wasInWater) LW.audio.play('splash');

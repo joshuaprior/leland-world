@@ -76,7 +76,7 @@ LW.areas.fort = {
     W.box(268, -28, 0.8, 4, 0.8, 0x3d4a2a, { y: 1.2, collide: false });
     W.box(268, -33, 12, 0.3, 0.1, 0x222222, { y: 3, collide: false }); W.box(268, -33, 0.3, 12, 0.1, 0x222222, { y: 3.02, collide: false });
     // Watchtower
-    const tw = W.zigzag(132, 18, 3, 4, 0x5a5a50);
+    const tw = W.zigzag(132, 18, 3, 4, 0x5a5a50, { holeRails: true });
     W.slab(128, 146, 10, 22, 11.7, 0.3, 0x5a5a50, tw.hole, true);
     W.box(137, 10.15, 18, 0.2, 1, 0x5a5a50, { y: 12 }); W.box(128.15, 16, 0.2, 12, 1, 0x5a5a50, { y: 12 }); W.box(145.85, 16, 0.2, 12, 1, 0x5a5a50, { y: 12 });
     for (const [x, z] of [[128.2, 10.2], [145.8, 10.2], [128.2, 21.8], [145.8, 21.8]]) W.box(x, z, 0.4, 0.4, 12, 0x4a4a40);

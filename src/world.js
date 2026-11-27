@@ -352,6 +352,13 @@
   W.slab = slab;
 
   // Stairs from (x0,z0) toward dir ('+x','-x','+z','-z'), rising `height` above y0.
+  // A low railing piece: 0.85 tall (a normal jump, apex 1.28, clears it). w/d = size along x/z, y = the floor it stands on.
+  const RAIL_H = 0.85, RAIL_T = 0.08;
+  W.rail = (x, z, w, d, y) => {
+    W.addCollider({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY: y - 0.3, maxY: y + RAIL_H });
+    W.addStatic(boxGeo, W.mat(0x5a4026), x, y + RAIL_H - 0.04, z, Math.max(w, 0.1) + 0.02, 0.08, Math.max(d, 0.1) + 0.02); // handrail
+    for (const [px, pz] of w > d ? [[x - w / 2, z], [x + w / 2, z]] : [[x, z - d / 2], [x, z + d / 2]]) W.addStatic(boxGeo, W.mat(0x5a4026), px, y + RAIL_H / 2, pz, 0.06, RAIL_H, 0.06); // posts
+  };
   W.stairs = (x0, z0, dir, width, height, color = 0x7a7a7a, y0 = 0) => {
     const n = Math.ceil(height / 0.32), rise = height / n, run = 0.55;
     const ax = dir === '+x' ? 1 : dir === '-x' ? -1 : 0, az = dir === '+z' ? 1 : dir === '-z' ? -1 : 0;
@@ -361,16 +368,10 @@
       const w = ax ? run : width, d = az ? run : width;
       W.addStatic(boxGeo, W.mat(i % 2 ? color : color + 0x0a0a0a), cx, top - 0.15, cz, w, 0.3, d);
       W.addFloor({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, y: top });
-      // railing: 0.85 tall (a normal jump clears it), only where the step is high enough to fall from
-      if (top - y0 >= 0.9) {
-        const RH = 0.85, T = 0.08;
-        for (const side of [-1, 1]) {
-          const rx = ax ? cx : cx + side * (width / 2 - T / 2), rz = az ? cz : cz + side * (width / 2 - T / 2);
-          const rw = ax ? run : T, rd = az ? run : T;
-          W.addCollider({ minX: rx - rw / 2, maxX: rx + rw / 2, minZ: rz - rd / 2, maxZ: rz + rd / 2, minY: top - 0.3, maxY: top + RH });
-          W.addStatic(boxGeo, W.mat(0x5a4026), rx, top + RH - 0.04, rz, ax ? run + 0.02 : 0.1, 0.08, az ? run + 0.02 : 0.1); // handrail
-          W.addStatic(boxGeo, W.mat(0x5a4026), rx, top + RH / 2, rz, 0.06, RH, 0.06); // post
-        }
+      // railing: only where the step is high enough above the ground to fall from
+      if (top >= 0.9) for (const side of [-1, 1]) {
+        const rx = ax ? cx : cx + side * (width / 2 - RAIL_T / 2), rz = az ? cz : cz + side * (width / 2 - RAIL_T / 2);
+        W.rail(rx, rz, ax ? run : RAIL_T, az ? run : RAIL_T, top);
       }
     }
     return { x1: x0 + ax * n * run, z1: z0 + az * n * run, run: n * run };
@@ -378,7 +379,10 @@
 
   // Zigzag staircase: flights run along x, alternating between row z0 and row z0-2.2, with landings at each end.
   // Footprint: x0-2 .. x0+len+2, z0-3 .. z0+0.8. Returns { len, top, endsRight, hole } (hole = stair area to leave open at the top floor).
-  W.zigzag = (x0, z0, levels, levelH, color = 0x6a6a6a) => {
+  // opts.topOpen: '-z' | '+z' | 'far' = the one top-landing edge you step off from (rails go on its other edges).
+  //   Leave it out when the top landing is part of a floor (tower lookouts).
+  // opts.holeRails: rail around the stairwell hole on the top floor (towers with a W.slab lookout).
+  W.zigzag = (x0, z0, levels, levelH, color = 0x6a6a6a, opts = {}) => {
     let len = 0;
     for (let i = 0; i < levels; i++) {
       const right = i % 2 === 0, row = right ? z0 : z0 - 2.2;
@@ -386,11 +390,32 @@
       if (i === 0) len = r.run;
       const top = (i + 1) * levelH;
       W.box(right ? x0 + len + 1 : x0 - 1, z0 - 1.1, 2, 3.8, 0.3, color, { y: top - 0.3, floor: true });
+      if (i < levels - 1) {
+        const lx0 = right ? x0 + len : x0 - 2, lx1 = lx0 + 2, outerX = right ? lx1 - RAIL_T / 2 : lx0 + RAIL_T / 2;
+        W.rail(outerX, z0 - 1.1, RAIL_T, 3.8, top);                 // far end
+        W.rail((lx0 + lx1) / 2, z0 + 0.8 - RAIL_T / 2, 2, RAIL_T, top); // the two sides
+        W.rail((lx0 + lx1) / 2, z0 - 3 + RAIL_T / 2, 2, RAIL_T, top);
+      }
       // posts
       W.box(right ? x0 + len + 1.9 : x0 - 1.9, z0 - 1.1, 0.2, 0.2, top, 0x4a3a2a);
     }
-    const endsRight = levels % 2 === 1;
-    return { len, top: levels * levelH, endsRight, hole: endsRight ? { minX: x0 - 2, maxX: x0 + len, minZ: z0 - 3, maxZ: z0 + 0.8 } : { minX: x0, maxX: x0 + len + 2, minZ: z0 - 3, maxZ: z0 + 0.8 } };
+    const endsRight = levels % 2 === 1, T = levels * levelH;
+    // top landing: the stairwell edge beside where you arrive drops onto the flight below
+    const edgeX = endsRight ? x0 + len : x0, otherRow = endsRight ? z0 - 2.2 : z0;
+    W.rail(edgeX + (endsRight ? RAIL_T / 2 : -RAIL_T / 2), otherRow, RAIL_T, 1.6, T);
+    if (opts.topOpen) {
+      const lx0 = endsRight ? x0 + len : x0 - 2, lx1 = lx0 + 2;
+      if (opts.topOpen !== 'far') W.rail(endsRight ? lx1 - RAIL_T / 2 : lx0 + RAIL_T / 2, z0 - 1.1, RAIL_T, 3.8, T);
+      if (opts.topOpen !== '+z') W.rail((lx0 + lx1) / 2, z0 + 0.8 - RAIL_T / 2, 2, RAIL_T, T);
+      if (opts.topOpen !== '-z') W.rail((lx0 + lx1) / 2, z0 - 3 + RAIL_T / 2, 2, RAIL_T, T);
+    }
+    if (opts.holeRails) { // around the stairwell hole in the lookout floor (the arriving flight's end stays open)
+      const hx0 = endsRight ? x0 - 2 : x0, hx1 = endsRight ? x0 + len : x0 + len + 2, hc = (hx0 + hx1) / 2, hw = hx1 - hx0;
+      W.rail(endsRight ? hx0 - RAIL_T / 2 : hx1 + RAIL_T / 2, z0 - 1.1, RAIL_T, 3.8, T); // far end of the hole
+      W.rail(hc, z0 + 0.8 + RAIL_T / 2, hw, RAIL_T, T);
+      W.rail(hc, z0 - 3 - RAIL_T / 2, hw, RAIL_T, T);
+    }
+    return { len, top: T, endsRight, hole: endsRight ? { minX: x0 - 2, maxX: x0 + len, minZ: z0 - 3, maxZ: z0 + 0.8 } : { minX: x0, maxX: x0 + len + 2, minZ: z0 - 3, maxZ: z0 + 0.8 } };
   };
 
   // A walk-in building. See src/areas/hometown.js for examples.

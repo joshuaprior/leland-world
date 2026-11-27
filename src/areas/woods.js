@@ -27,7 +27,7 @@ LW.areas.woods = {
       label: 'RANGER STATION', labelColor: '#9f6', labelSize: 6, map: '#6a7a4a' });
     W.prop(-24, -83, 3, 1, 1, 0x5a3a1f); W.prop(-16, -83.5, 1.6, 2, 0.6, 0x5a6a4a);
     // ---------- ranger tower (3 flights of stairs to a lookout) ----------
-    const tw = W.zigzag(24, -88, 3, 4, 0x6b4a2a);
+    const tw = W.zigzag(24, -88, 3, 4, 0x6b4a2a, { holeRails: true });
     W.slab(20, 38, -96, -84, 11.7, 0.3, 0x6b4a2a, tw.hole, true);
     for (const [x, z] of [[20.2, -95.8], [37.8, -95.8], [20.2, -84.2], [37.8, -84.2]]) W.box(x, z, 0.4, 0.4, 12, 0x4a3a2a);
     W.box(29, -95.85, 18, 0.2, 1, 0x6b4a2a, { y: 12 }); W.box(29, -84.15, 18, 0.2, 1, 0x6b4a2a, { y: 12 });
